@@ -1,0 +1,3517 @@
+﻿Tutorial:
+FlutterFlow Full Tutorial: Build and Ship a Mobile App
+Link del proyecto PiuApunts
+
+
+
+
+Prompt flutterflow:
+Quiero que hagas varios cambios,
+Quiero que cambies al pollo que sale en las distintas pantallas por los que adjunte en la simagenes con distintas animaciones, quiero que la app no este hecha para Laia, quiero que puedas inicia sesion con esto correo y contraseña:
+Correo: reinaldo_puente_e23@savi.cat
+Contraseña: Tejupo123
+Su nombre sera Reinaldo Puente Quintana sera de 4rt de ESO, su instituto sera el Salvador Vila-seca de Reus. Tambien quiero que hagas un resumen y un test por cada materia, esta cuenta de Reinaldo ya debe de estar un poco avanzada con algunos dias de Racha y algunos apuntes puestos como los pdfs adjuntados y respuestas generadas con IA, tambien integra Gemeini para que le pueda hacer preguntas sin que se vea el logo de Gemini ni nada, haz que puedas ir deslizando a traves de las diferentes pantallas, mejora las animaciones, crea una seccion de ajustes donde salaga configuracion, y puedas poner modo oscuro tambien,, puedas perzonalizar tu centro y etc.
+Personas que se pueden registrar:
+alitson_ponce_e23@savi.cat
+eric_cid_e23@savi.cat
+mariandrea_marquez_e24@savi.cat
+Contraseña para los 3: Tejupo123, para dar mas realismo quiero quitar lo de entrar en la demostracion y que solo puedas iniciar sesion o registrarte con estas combinaciones, obviamente al iniciar sesion todos tus datos ya los habras puesto pero al registrarte necesitaras poner tus datos, primero nombre, fecha de nacimiento, curso, luego region del baix camp (Tarragona, Reus etc), tu instituto, en cada parte intenta poner la mayor cantidad de opciones posibles, mi idea ahora es hacer una muestra pero lo mas realista y cercana posible a la app, haz una parte donde puedas subir tus apuntes y ponerlos en la app cualquier tipo de archivos y que luego si se lo pides a la IA que lo consulte que pueda, soluciona los errores del texto que se sale de los recuadros, añade un apartado para comunicarse con los profes de distintas asignauras, otro para ver debers pendientes, haz la app mas realista, mejora las animaciones, haz que te puedas deslizar entre pantallas, subir archivos para tenerlos a mano y etc.
+Haz que se pueda ver en horizontal y mejora el diseño.
+Flutterflow Prompts
+Prompt 1:
+Create a complete, modern, responsive educational application called PiuApunts. It must look and feel like a real, established educational platform that has been operating successfully for one year.
+IMPORTANT LANGUAGE REQUIREMENT:
+The entire user interface MUST be written in Catalan (Català, Catalonia). This includes every navigation menu, page title, button, label, notification, placeholder, sample text, setting, error message, calendar entry and popup. Do not use English or Spanish for any visible interface text. The instructions in this prompt are in English, but the application itself must be entirely in Catalan.
+1. APP CONCEPT AND PURPOSE
+PiuApunts is an educational platform designed for secondary school students in Catalonia.
+Its purpose is to bring together:
+* School subjects and study materials.
+* Class notes and documents.
+* Homework and deadlines.
+* An AI-inspired study assistant.
+* Personalized revision and quizzes.
+* Daily challenges, points, achievements and motivation.
+The central idea is that PiuApunts helps students understand what they need to study, organize their schoolwork and improve through short daily learning activities.
+The application should feel like a combination of a modern school platform, a personal study organizer and a friendly gamified learning app.
+The target audience is teenagers, approximately 12–18 years old. The design must look professional, modern, friendly and engaging, but NOT childish.
+2. VISUAL IDENTITY AND DESIGN SYSTEM
+Brand name: PiuApunts.
+Logo and mascot:
+Create a friendly yellow chick mascot. Its head should have a small book-shaped hat, representing learning and education. The chick should be simple, memorable, expressive and suitable for use as an app icon, profile decoration and achievement mascot.
+Visual style:
+* Modern SaaS dashboard design.
+* Clean and organized layouts.
+* Rounded cards and buttons.
+* Soft shadows and subtle borders.
+* Good spacing between elements.
+* Clear visual hierarchy.
+* Easy-to-read typography.
+* Friendly illustrations and small icons.
+* Avoid excessive decoration and unnecessary gradients.
+Suggested color palette:
+* Main background: warm off-white (#F7F7F2).
+* Primary color: dark navy blue (#26364A).
+* Main brand accent: cheerful yellow (#F5C84C).
+* Secondary accent: soft turquoise (#55B8A7).
+* Secondary backgrounds: light blue, pale yellow and very light grey.
+* Main text: dark navy.
+* Secondary text: muted grey.
+Use a consistent modern font such as Inter or Poppins.
+Use yellow to highlight important actions, progress and the mascot. Use navy for navigation and primary text. Use turquoise for positive progress indicators and completed activities.
+The interface must be visually consistent across every screen.
+3. RESPONSIVE LAYOUT
+Create a responsive interface that works well on desktop, tablets and Android phones.
+Desktop layout:
+* A fixed vertical sidebar on the left.
+* Main content area in the center.
+* Optional right-side panels for reminders, daily goals or upcoming activities.
+* Top bar containing the page title, search button, notification bell and user profile.
+Mobile layout:
+* A compact top bar with the PiuApunts logo and profile avatar.
+* A bottom navigation bar with icons and Catalan labels.
+* Cards arranged vertically.
+* Buttons large enough to tap comfortably.
+* No horizontal scrolling.
+* Adapt dashboards, calendars and lists to narrow screens.
+The experience should resemble an installable mobile application, not simply a basic website.
+4. MAIN NAVIGATION MENU
+Create these navigation options in Catalan, with clear icons:
+1. Inici
+2. Assignatures
+3. Calendari
+4. Estudi IA
+5. Reptes
+The user profile should be accessible from the avatar in the top-right corner.
+On desktop, show these options in the left sidebar. On mobile, use a bottom navigation bar.
+The currently selected section must be visually highlighted.
+5. SCREENS AND PAGE DETAILS
+Create the following connected screens.
+SCREEN 1 — WELCOME AND LOGIN
+Page name: Benvingut/da a PiuApunts
+Create a welcoming login screen with:
+* PiuApunts logo and chick mascot.
+* Main heading: "Aprendre cada dia, al teu ritme."
+* Subtitle: "Organitza els teus apunts, descobreix què necessites repassar i supera nous reptes."
+* Email input: "Correu electrònic".
+* Password input: "Contrasenya".
+* Checkbox: "Recorda'm".
+* Text link: "Has oblidat la contrasenya?"
+* Main button: "Inicia la sessió".
+* Secondary button: "Crea un compte".
+* A demonstration access button: "Entrar a la demostració".
+The demonstration button should be visually prominent and should lead to the main dashboard if navigation actions can be configured.
+SCREEN 2 — HOME DASHBOARD
+Page name: Inici
+This is the most important screen. Make it visually impressive and detailed.
+Top section:
+* Greeting: "Bon dia, Laia!"
+* Subtitle: "Preparada per aprendre alguna cosa nova avui?"
+* User avatar and notification bell.
+Main dashboard cards:
+A. DAILY PROGRESS CARD
+* Title: "El teu progrés".
+* Show a progress bar.
+* Example: "Objectiu diari: 2 de 3 activitats completades".
+* Show a small chick mascot celebrating progress.
+B. DAILY CHALLENGE CARD
+* Title: "Repte d'avui".
+* Example: "Repasa 10 minuts de matemàtiques".
+* Reward: "+30 punts".
+* Main button: "Comença el repte".
+C. SUBJECTS CARD
+* Title: "Les meves assignatures".
+* Display subject cards for:
+   * Matemàtiques.
+   * Llengua catalana.
+   * Llengua castellana.
+   * Anglès.
+   * Ciències socials.
+   * Biologia i geologia.
+* Each card should have a distinctive icon, a small progress indicator and a button or clickable area to open the subject.
+D. UPCOMING TASKS
+* Title: "Tasques pendents".
+* Show example tasks with subject, task description and due date.
+* Include a button: "Veure totes les tasques".
+E. QUICK ACCESS
+Create shortcut buttons:
+* "Consultar apunts".
+* "Crear un resum".
+* "Practicar amb un test".
+* "Veure el calendari".
+F. WEEKLY STATISTICS
+* Title: "La teva activitat".
+* Show a simple weekly activity chart.
+* Display completed activities and accumulated points.
+* Use realistic-looking demonstration numbers.
+SCREEN 3 — SUBJECTS
+Page name: Assignatures
+Create a page that displays all the student's subjects in an organized grid on desktop and a vertical list on mobile.
+Include:
+* Page heading: "Les meves assignatures".
+* Search field: "Cerca una assignatura...".
+* Filter button: "Filtrar".
+* Subject cards for Matemàtiques, Llengua catalana, Llengua castellana, Anglès, Ciències socials, Biologia i geologia and Tecnologia.
+Each subject card should show:
+* Subject icon.
+* Subject name.
+* Number of topics.
+* Number of notes or documents.
+* A small progress bar.
+* Button: "Entrar".
+Clicking a subject card should open its subject detail page.
+SCREEN 4 — SUBJECT DETAILS
+Page example: Matemàtiques
+Create a detailed subject page.
+At the top:
+* Back button: "Tornar".
+* Subject title: "Matemàtiques".
+* Subtitle: "Organitza els teus temes i prepara't per als pròxims exàmens."
+* Subject progress indicator.
+Create three tabs:
+* "Temes".
+* "Apunts".
+* "Tasques".
+Topics should appear as expandable cards, for example:
+1. Polinomis.
+2. Equacions.
+3. Proporcionalitat.
+4. Funcions.
+5. Geometria.
+Each topic card should display:
+* Topic name.
+* Short description.
+* Completion percentage.
+* Button: "Veure tema".
+Add a materials section with example PDF and document cards.
+Each material should show:
+* Document icon.
+* File name.
+* Date added.
+* Button: "Obrir".
+Add a button:
+"Generar material d'estudi".
+SCREEN 5 — NOTES AND MATERIAL VIEWER
+Page name: Apunts
+Create a document-reading interface.
+Show a sample document:
+Title: "Tema 3 — Polinomis"
+Include realistic educational sample text, organized into headings and short paragraphs. Add a few mathematical examples.
+At the top, include:
+* Back button: "Tornar als temes".
+* Document name.
+* Bookmark icon.
+* Three-dot options menu.
+At the bottom or in a side panel, include quick action buttons:
+* "Generar resum".
+* "Crear esquema".
+* "Fer targetes".
+* "Practicar amb un test".
+The layout should resemble a real study-material viewer.
+SCREEN 6 — AI STUDY ASSISTANT
+Page name: Estudi IA
+This is one of the most important and visually distinctive parts of PiuApunts.
+Create a modern AI-inspired study assistant interface.
+At the top:
+* Title: "El teu assistent d'estudi".
+* Subtitle: "Transforma els teus apunts en eines per aprendre millor."
+* Friendly chick mascot with a book-shaped hat.
+Create a selection panel:
+* Dropdown: "Tria una assignatura".
+* Dropdown: "Tria un tema".
+* Material selector: "Selecciona els teus apunts".
+Then display five large tool cards:
+1. RESUMS
+Description: "Converteix els teus apunts en resums clars i ordenats."
+Button: "Crear resum".
+2. ESQUEMES
+Description: "Organitza les idees principals visualment."
+Button: "Crear esquema".
+3. MAPES CONCEPTUALS
+Description: "Connecta els conceptes més importants."
+Button: "Crear mapa".
+4. TARGETES D'ESTUDI
+Description: "Practica amb preguntes i respostes."
+Button: "Crear targetes".
+5. TESTS
+Description: "Comprova què has après amb preguntes interactives."
+Button: "Generar test".
+Add a demonstration notice in small text:
+"Contingut de demostració: les eines d'intel·ligència artificial es mostren mitjançant exemples."
+Create an attractive, organized layout with cards and small illustrative icons.
+SCREEN 7 — GENERATED STUDY RESOURCE
+Page name: Resum generat
+Create an example screen showing the result of an AI-generated study summary.
+Example title:
+"Resum: Els polinomis"
+Include:
+   * Short introduction.
+   * Main concepts.
+   * Important definitions.
+   * Mathematical examples.
+   * Key ideas highlighted in colored information cards.
+Include action buttons:
+   * "Descarregar".
+   * "Desar als meus apunts".
+   * "Crear un test".
+   * "Tornar".
+The screen should look like an intelligent study tool has generated a useful resource from the student's notes.
+Use realistic demonstration content, not Lorem Ipsum.
+SCREEN 8 — INTERACTIVE QUIZ
+Page name: Practica
+Create an interactive quiz interface.
+At the top:
+   * Title: "Posa't a prova".
+   * Subject: "Matemàtiques".
+   * Topic: "Polinomis".
+   * Progress indicator: "Pregunta 1 de 5".
+Show one question per screen with four answer options displayed as selectable cards.
+Example question:
+"Quin és el resultat de sumar 3x² + 2x i 5x² - x?"
+Options:
+A. 8x² + x
+B. 8x² + 3x
+C. 2x² + x
+D. 15x² - 2x
+Include buttons:
+   * "Comprovar resposta".
+   * "Següent pregunta".
+   * "Sortir del test".
+Show visual feedback for correct and incorrect answers if possible.
+SCREEN 9 — QUIZ RESULTS AND PERSONALIZED REVISION
+Page name: Resultats
+Create a results dashboard after a completed quiz.
+Include:
+   * Large score indicator.
+   * Example result: "4 de 5 respostes correctes".
+   * Friendly chick mascot celebrating.
+   * Message: "Molt bé! Continua practicant per millorar encara més."
+Create two sections:
+A. "El que ja domines"
+Show concepts where the student answered correctly.
+B. "Cal repassar"
+Show concepts where the student made mistakes.
+Include a personalized recommendation:
+"Et recomanem repassar les operacions amb polinomis abans de continuar."
+Buttons:
+   * "Tornar a practicar".
+   * "Veure els apunts".
+   * "Anar a l'inici".
+SCREEN 10 — CALENDAR AND TASK MANAGEMENT
+Page name: Calendari
+Create a clean calendar and school task management screen.
+Top:
+   * Heading: "El meu calendari".
+   * Month selector.
+   * Buttons: "Avui", "Setmana", "Mes".
+Display a calendar with example assignments and tests.
+Below the calendar, create a task list titled:
+"Pròximes tasques".
+Each task card should show:
+   * Task title.
+   * Subject.
+   * Due date.
+   * Status label: "Pendent", "En curs" or "Completada".
+Create buttons:
+   * "Afegir tasca".
+   * "Filtrar tasques".
+   * "Veure detalls".
+For a task detail page or popup, include:
+   * Task title.
+   * Description.
+   * Subject.
+   * Due date.
+   * Button: "Marcar com a completada".
+SCREEN 11 — CHALLENGES AND GAMIFICATION
+Page name: Reptes
+Make this screen fun, motivating and visually attractive.
+Main heading:
+"Cada dia és una nova oportunitat!"
+Show:
+   * Current streak: "5 dies seguits".
+   * Total points: "1.250 punts".
+   * Level: "Explorador del coneixement".
+   * Progress to next level.
+Display a large chick mascot with different expressions.
+Create three sections:
+A. "Reptes diaris"
+Example challenges:
+   * "Repasa 10 minuts".
+   * "Completa un test".
+   * "Organitza els teus apunts".
+Each challenge displays its reward and a completion indicator.
+B. "Reptes setmanals"
+Example:
+   * "Completa 5 activitats".
+   * "Estudia 3 assignatures diferents".
+   * "Aconsegueix 200 punts".
+C. "Assoliments"
+Create achievement badges such as:
+   * "Primers passos".
+   * "Una setmana constant".
+   * "Amant dels apunts".
+   * "Mestre dels tests".
+Include a section:
+"Convida un amic a superar un repte".
+Buttons:
+   * "Comença".
+   * "Reclama recompensa".
+   * "Veure tots els assoliments".
+Rewards should celebrate consistency, effort and improvement, not only perfect grades.
+SCREEN 12 — USER PROFILE AND SETTINGS
+Page name: El meu perfil
+Create a polished user profile page.
+Include:
+   * Profile picture or avatar.
+   * Example name: "Laia Martí".
+   * School level: "4t d'ESO".
+   * Short profile description.
+   * Total points.
+   * Completed activities.
+   * Current learning streak.
+Create settings sections:
+A. "El meu compte"
+   * "Editar perfil".
+   * "Canviar contrasenya".
+B. "Preferències"
+   * "Notificacions".
+   * "Idioma".
+   * "Accessibilitat".
+   * "Aparença".
+C. "Ajuda"
+   * "Centre d'ajuda".
+   * "Contactar amb nosaltres".
+   * "Sobre PiuApunts".
+Add a button:
+"Tancar la sessió".
+6. INTERACTIONS AND DEMONSTRATION FUNCTIONALITY
+This is a demonstration prototype, not a complete commercial platform.
+Do NOT create real backend services or external integrations.
+Use sample data and local demonstration states wherever possible.
+The prototype should simulate the main experience:
+   * Navigation between all screens.
+   * Clicking a subject opens its details.
+   * Opening a document displays example notes.
+   * Clicking "Crear resum" opens a pre-written summary.
+   * Clicking "Crear test" opens an example interactive quiz.
+   * Answering quiz questions displays correct or incorrect feedback.
+   * Completing a quiz opens the results screen.
+   * Completing a daily challenge updates its visual completion state if possible.
+   * Buttons on the calendar and task cards open relevant demonstration details.
+   * Profile and settings options should open their corresponding sections or demonstration popups.
+Use realistic example data throughout the application.
+All buttons should have a clear purpose. Where a real feature cannot be implemented, make it open a suitable demonstration screen, popup or sample result rather than leaving it visually meaningless.
+7. WHAT NOT TO IMPLEMENT
+Do NOT implement:
+   * Real AI services or AI API connections.
+   * Google Classroom synchronization.
+   * Real student accounts or authentication systems.
+   * Real advertisements.
+   * Paid plans, subscriptions or payment systems.
+   * Real push notification services.
+   * External databases or complex server infrastructure.
+These features are part of the future concept, but this version is only a visual and interactive demonstration.
+8. FINAL QUALITY REQUIREMENTS
+The result must look like a coherent, professional educational product, not a generic template.
+Prioritize:
+   1. A beautiful and detailed home dashboard.
+   2. A convincing AI study assistant screen.
+   3. Subject and notes navigation.
+   4. Interactive quiz screens.
+   5. Gamification and the chick mascot.
+   6. A polished Android mobile experience.
+Maintain the same visual identity, colors, typography, icons, spacing and Catalan terminology across all screens.
+Use Catalan accents and spelling correctly.
+Make PiuApunts feel like a real educational platform that students would genuinely want to use every day.
+Create a connected multi-screen application prototype, not just a single landing page.
+Prompt 2:
+PIUAPUNTS — COMPLETE APP IMPROVEMENT AND DEVELOPMENT
+I want you to significantly improve and expand my existing FlutterFlow project, PiuApunts.
+IMPORTANT: Do not start over or replace the entire application. First inspect the existing project, understand its current pages, navigation, components and data structure, and then improve it while preserving everything that already works.
+This is an educational platform prototype intended to look and behave as closely as possible to a real, fully developed application. Although it is still a prototype, I want as many features as possible to work interactively.
+The application should feel like a real product that students have been using for months, with personalized information, uploaded school materials, completed activities, progress history and a consistent user experience.
+1. LANGUAGE AND GENERAL REQUIREMENTS
+The entire application interface MUST be in Catalan (Català, Catalonia).
+This includes:
+   * Navigation menus.
+   * Page titles.
+   * Buttons.
+   * Forms.
+   * Notifications.
+   * Settings.
+   * Error messages.
+   * Loading messages.
+   * Dialogues and confirmation windows.
+   * Calendar entries.
+   * AI assistant interface.
+   * Sample educational content.
+   * Registration and login screens.
+Do not use English or Spanish in the visible application interface.
+Use correct Catalan spelling, grammar and accents.
+The application must be responsive and support:
+   * Android mobile phones.
+   * Tablets.
+   * Desktop computers.
+   * Landscape orientation.
+   * Portrait orientation.
+Do not lock the application to portrait mode. Adapt the layout intelligently when the device is rotated.
+2. BRAND IDENTITY AND CHICK MASCOT
+The application is called PiuApunts.
+Its main mascot is a friendly yellow chick wearing a small book-shaped hat.
+I have uploaded several images of the PiuApunts chick, including different expressions and animations.
+Use my uploaded chick images as the official mascot assets.
+Requirements:
+   * Replace the generic chick currently used throughout the application.
+   * Use the exact uploaded character designs.
+   * Match different expressions and animations to different situations.
+   * Use the happy chick when completing activities.
+   * Use the thinking chick in the AI assistant.
+   * Use the neutral chick in normal dashboard situations.
+   * Use celebratory animations when earning achievements.
+   * Use an encouraging expression when a student makes a mistake.
+   * Use appropriate loading animations when generating study resources.
+Do not randomly generate a completely different mascot.
+The chick must have a consistent appearance throughout the entire application.
+If an uploaded animation cannot be used directly, use the closest supplied image and create subtle transitions without changing the character's original appearance.
+3. VISUAL DESIGN AND USER EXPERIENCE
+Improve the entire visual design.
+I want a polished, modern educational application, not a generic template.
+Design characteristics:
+   * Modern educational SaaS interface.
+   * Clean and organized layouts.
+   * Rounded cards.
+   * Soft shadows.
+   * Consistent spacing.
+   * Modern typography.
+   * Smooth transitions.
+   * Clear visual hierarchy.
+   * Attractive icons.
+   * Well-organized information.
+   * Subtle animations and interactive feedback.
+Keep the PiuApunts visual identity.
+Suggested colors:
+   * Main background: #F7F7F2.
+   * Primary navy: #26364A.
+   * Brand yellow: #F5C84C.
+   * Secondary turquoise: #55B8A7.
+   * Light blue and pale yellow for secondary cards.
+   * Dark navy for text.
+Improve the existing components rather than applying a completely unrelated visual style.
+Responsive design and overflow corrections
+There are currently problems with some text extending outside its cards and containers.
+Fix these throughout the application.
+Requirements:
+   * No text should overflow its container.
+   * Long titles must wrap onto multiple lines when necessary.
+   * Buttons must resize correctly.
+   * Cards must adapt to different screen sizes.
+   * Use scrollable content when needed.
+   * Avoid fixed heights that cut off text.
+   * Respect device safe areas.
+   * Avoid overlapping navigation bars and content.
+   * Ensure all icons and buttons remain accessible.
+Test the interface in small Android screens, larger phones, tablets and desktop layouts.
+In landscape mode, reorganize the content into wider layouts instead of simply stretching the portrait design.
+4. USER ACCOUNTS AND AUTHENTICATION
+Remove the current demonstration login option.
+The login screen must only display:
+   * Email input: "Correu electrònic".
+   * Password input: "Contrasenya".
+   * Button: "Inicia la sessió".
+   * Link: "Has oblidat la contrasenya?"
+   * Registration link: "No tens compte? Registra't".
+Do not display a public "Enter demonstration" button.
+Authorized accounts
+For this prototype, restrict account creation and access to the following authorized school email addresses:
+   1. reinaldo_puente_e23@savi.cat
+   2. alitson_ponce_e23@savi.cat
+   3. eric_cid_e23@savi.cat
+   4. mariandrea_marquez_e24@savi.cat
+Implement an email allowlist.
+Only these four email addresses should be eligible to create or access an account in this prototype.
+If someone enters an unauthorized email address, show a clear Catalan message:
+"Aquest correu electrònic no està autoritzat per utilitzar aquesta versió de PiuApunts."
+Each authorized email must only be registered once.
+Use FlutterFlow's supported authentication system or Firebase Authentication if configured.
+Do not hardcode passwords in the interface, source code, client-side database or public configuration. Each account must have its own credentials, configured securely through the authentication provider.
+Provide appropriate validation for incorrect passwords, missing fields, duplicate accounts and invalid email addresses.
+Reinaldo's existing account
+Create or preserve a preconfigured account with the following profile:
+Full name: Reinaldo Puente Quintana.
+Email: reinaldo_puente_e23@savi.cat.
+Education level: 4t d'ESO.
+School: Institut Salvador Vilaseca.
+Municipality: Reus.
+Comarca: Baix Camp.
+Province: Tarragona.
+Region: Catalunya.
+This account should already contain some sample activity history and educational materials, so it looks like an account that has been used for several days.
+Example demonstration data:
+   * Study streak: 6 consecutive days.
+   * Accumulated points: 850.
+   * Several completed activities.
+   * Some completed daily challenges.
+   * Some saved notes.
+   * Some generated summaries.
+   * Some completed quizzes.
+   * Upcoming homework assignments.
+These values are initial demonstration data and should be editable through the application.
+Do not use the name Laia anywhere in the application. Personalize the entire experience for Reinaldo.
+The other three authorized users should be able to register and create their own profiles.
+5. REGISTRATION PROCESS
+Create a complete multi-step registration process.
+It should be visually attractive, easy to understand and include a progress indicator showing the current registration step.
+All visible text must be in Catalan.
+Step 1 — Personal information
+Fields:
+   * Nom.
+   * Cognoms.
+   * Correu electrònic.
+   * Data de naixement.
+   * Optional profile picture.
+Do not require unnecessary personal information. Since this prototype is designed for secondary school students, exact birth dates should only be stored when genuinely necessary and handled appropriately.
+Step 2 — Education information
+Fields:
+   * Curs actual.
+   * Etapa educativa.
+   * Centre educatiu.
+   * Tipus de centre.
+Include educational options such as:
+   * 1r d'ESO.
+   * 2n d'ESO.
+   * 3r d'ESO.
+   * 4t d'ESO.
+   * 1r de Batxillerat.
+   * 2n de Batxillerat.
+   * Cicles Formatius.
+Allow users to search for their school or enter it manually if it is not listed.
+Step 3 — Location
+Create hierarchical location selectors.
+Available levels:
+   * Comunitat autònoma.
+   * Província.
+   * Comarca.
+   * Municipi.
+Use Catalunya and its provinces as available options.
+For Tarragona, include comarques such as:
+   * Baix Camp.
+   * Tarragonès.
+   * Alt Camp.
+   * Baix Penedès.
+   * Priorat.
+   * Conca de Barberà.
+   * Ribera d'Ebre.
+   * Baix Ebre.
+   * Montsià.
+   * Terra Alta.
+For Baix Camp, include municipalities such as:
+   * Reus.
+   * Cambrils.
+   * Mont-roig del Camp.
+   * Riudoms.
+   * La Selva del Camp.
+   * Vandellòs i l'Hospitalet de l'Infant.
+   * Riudecanyes.
+   * Botarell.
+   * Almoster.
+   * Castellvell del Camp.
+   * Les Borges del Camp.
+   * Montbrió del Camp.
+   * Vinyols i els Arcs.
+The municipality list should depend on the selected comarca.
+Step 4 — School subjects
+Allow students to select the subjects they currently study.
+For an ESO student, include:
+   * Matemàtiques.
+   * Llengua catalana.
+   * Llengua castellana.
+   * Anglès.
+   * Ciències socials.
+   * Biologia i geologia.
+   * Tecnologia.
+   * Educació física.
+   * Física i química.
+   * Altres assignatures optatives.
+Allow students to add or remove subjects later.
+Step 5 — Finish registration
+Show a summary of the information entered.
+Button:
+"Crear el meu compte".
+After successful registration, automatically open the personalized home dashboard.
+Do not reset the registration process when navigating backwards.
+6. MAIN NAVIGATION
+Improve the existing navigation and make it consistent across every screen.
+On mobile, use a bottom navigation bar with:
+   1. Inici.
+   2. Assignatures.
+   3. Tasques.
+   4. Estudi IA.
+   5. Perfil.
+On desktop, use a left sidebar.
+Add a clear active state for the currently selected section.
+Swipe navigation
+I want to navigate between the main application sections by swiping horizontally on mobile.
+Implement smooth swipe gestures using a PageView or an equivalent FlutterFlow-supported component.
+Requirements:
+   * Swiping left moves to the next main section.
+   * Swiping right moves to the previous main section.
+   * The bottom navigation updates automatically.
+   * The user can also navigate using the navigation buttons.
+   * Do not interfere with scrolling vertically inside lists, documents or chat conversations.
+   * Nested pages should not accidentally trigger navigation to another main section.
+7. HOME DASHBOARD
+Improve the home dashboard and personalize it for Reinaldo.
+Greeting:
+"Bon dia, Reinaldo!"
+Subtitle:
+"Preparat per continuar aprenent?"
+Include the following sections:
+Personal progress
+   * Current study streak.
+   * Accumulated points.
+   * Current level.
+   * Daily objective progress.
+   * Weekly activity chart.
+Subjects
+Display the student's subjects with:
+   * Subject icon.
+   * Subject name.
+   * Progress percentage.
+   * Number of notes.
+   * Number of pending activities.
+Pending homework
+Create a card called:
+"Tasques pendents".
+Display:
+   * Task title.
+   * Subject.
+   * Due date.
+   * Priority.
+   * Completion status.
+Add a button:
+"Veure totes les tasques".
+Daily challenge
+Display:
+"Repte d'avui".
+Example:
+"Repasa 10 minuts de matemàtiques."
+Reward:
+"+30 punts".
+Button:
+"Comença el repte".
+Quick access
+Add shortcut cards:
+   * "Pujar apunts".
+   * "Crear un resum".
+   * "Practicar amb un test".
+   * "Consultar el calendari".
+   * "Parlar amb un professor".
+The dashboard must be visually rich without becoming cluttered.
+8. SUBJECTS AND EDUCATIONAL CONTENT
+Create a complete subject section.
+Every subject should have its own detailed page with:
+   * Subject overview.
+   * Topics.
+   * Notes.
+   * Uploaded documents.
+   * Summaries.
+   * Quizzes.
+   * Pending homework.
+   * Teacher contact.
+The subjects should be:
+   1. Matemàtiques.
+   2. Llengua catalana.
+   3. Llengua castellana.
+   4. Anglès.
+   5. Ciències socials.
+   6. Biologia i geologia.
+   7. Tecnologia.
+   8. Física i química.
+Summary and quiz for every subject
+I want every subject to have at least:
+   * One complete study summary.
+   * One interactive quiz.
+   * Several sample questions.
+   * A progress indicator.
+Do not leave some subjects empty.
+The summaries should have:
+   * A clear title.
+   * Organized sections.
+   * Important concepts.
+   * Definitions.
+   * Examples.
+   * Key ideas highlighted.
+Each quiz should contain 5–10 questions, with four possible answers whenever appropriate.
+Make the quizzes interactive:
+   * The user selects an answer.
+   * The application checks it.
+   * It displays feedback.
+   * The score updates.
+   * The next question appears.
+   * Results are displayed at the end.
+Use Catalan educational terminology and content suitable for 4t d'ESO.
+IMPORTANT: Use my uploaded school PDFs and documents as the primary source of educational material whenever they are available.
+Do not invent claims about the student's actual class notes.
+If no relevant document is available for a particular subject, create clearly marked sample educational content that can later be replaced with real class materials.
+9. UPLOADING AND MANAGING SCHOOL NOTES
+Create a complete section called:
+"Els meus apunts".
+The student must be able to upload files and keep them organized inside the application.
+Add:
+   * File upload button: "Pujar un document".
+   * Subject selector.
+   * Topic selector.
+   * File name.
+   * Upload date.
+   * File type.
+   * Search function.
+   * Filter by subject.
+   * Open file.
+   * Rename file.
+   * Delete file.
+Support common educational formats:
+   * PDF.
+   * DOCX.
+   * PPTX.
+   * TXT.
+   * JPG.
+   * PNG.
+Provide a suitable file picker and upload progress indicator.
+Allow students to upload several documents and assign each one to a subject.
+If possible, include a document preview inside the application.
+Do not claim that every possible file format can be processed by AI. Clearly identify unsupported formats.
+AI access to uploaded notes
+This is extremely important:
+Uploaded documents should be available as context for the AI assistant when the student asks questions about them.
+The intended workflow is:
+   1. The student uploads a document.
+   2. The student assigns it to a subject.
+   3. The application stores the document and its metadata.
+   4. Supported documents are processed to extract their text.
+   5. The extracted content becomes available to the AI assistant.
+   6. The student can ask questions about the document.
+   7. The AI generates an answer based on its content.
+If document extraction or retrieval is not configured, do not pretend that the AI has read the file. Show an appropriate message explaining that the document cannot yet be processed.
+Use a suitable backend or document-processing service when necessary.
+10. GEMINI-POWERED AI STUDY ASSISTANT
+Integrate Google's Gemini model as the AI engine of the PiuApunts assistant.
+The assistant must appear as a native PiuApunts feature.
+Do not display the Gemini logo or use Gemini branding in the main interface unless the provider's current terms require disclosure.
+The interface should use:
+   * PiuApunts colors.
+   * PiuApunts chick mascot.
+   * PiuApunts chat design.
+   * Catalan labels.
+   * A clean conversational layout.
+Do not expose API keys in the application code or client-side configuration.
+Use a secure backend or a supported secure API integration, storing API credentials as protected secrets.
+AI assistant features
+The student should be able to:
+   * Ask questions about a specific subject.
+   * Ask questions about an uploaded document.
+   * Request explanations.
+   * Generate summaries.
+   * Generate outlines.
+   * Create flashcards.
+   * Generate practice questions.
+   * Ask for examples.
+   * Request simpler explanations.
+   * Ask follow-up questions.
+Add a subject selector and a document selector to the conversation.
+Suggested interface text:
+Title:
+"El teu assistent d'estudi"
+Subtitle:
+"Pregunta, repassa i aprèn al teu ritme."
+Input placeholder:
+"Escriu aquí la teva pregunta..."
+Suggested action buttons:
+   * "Generar resum".
+   * "Crear esquema".
+   * "Fer un test".
+   * "Explica-m'ho millor".
+AI answer quality
+The AI should:
+   * Prefer the student's uploaded materials when selected.
+   * Avoid inventing information from documents it cannot access.
+   * Explain concepts at a 4t d'ESO level when appropriate.
+   * Use Catalan by default.
+   * Identify the source document when possible.
+   * Admit uncertainty when information is insufficient.
+   * Avoid simply giving answers when an educational explanation would be more useful.
+Include loading animations using the PiuApunts chick.
+Allow the user to start new conversations and consult previous conversations.
+11. HOMEWORK AND TASK MANAGEMENT
+Create a dedicated section called:
+"Tasques".
+This section should contain:
+Pending tasks
+Show all incomplete school activities.
+Completed tasks
+Show activities already completed.
+Upcoming deadlines
+Show tasks ordered by their due dates.
+Every task should display:
+   * Task title.
+   * Subject.
+   * Description.
+   * Due date.
+   * Priority.
+   * Status.
+Add filters:
+   * "Totes".
+   * "Pendents".
+   * "En curs".
+   * "Completades".
+Allow users to:
+   * Create tasks.
+   * Edit tasks.
+   * Delete tasks.
+   * Mark tasks as completed.
+   * Open task details.
+   * Filter by subject.
+   * Sort by deadline.
+Use clear status colors and avoid overcrowding the interface.
+12. TEACHER COMMUNICATION
+Create a new section called:
+"Comunicació".
+The purpose is to allow students to communicate with teachers from different subjects.
+Create a list of conversations organized by subject.
+Examples:
+   * Professor/a de Matemàtiques.
+   * Professor/a de Llengua catalana.
+   * Professor/a d'Anglès.
+   * Professor/a de Ciències socials.
+   * Professor/a de Biologia i geologia.
+Do not invent real teachers' personal names.
+Each conversation should contain:
+   * Subject.
+   * Teacher role.
+   * Recent message preview.
+   * Date and time.
+   * Unread message indicator.
+Inside a conversation, include:
+   * Message history.
+   * Text input.
+   * Send button.
+   * Attachment button if supported.
+Use demonstration conversations and sample messages if no messaging backend exists.
+If real messaging is implemented, make sure users can only access conversations they are authorized to see.
+13. CALENDAR
+Create or improve the calendar.
+It should display:
+   * Upcoming exams.
+   * Homework deadlines.
+   * Study sessions.
+   * Completed activities.
+Include views:
+   * "Dia".
+   * "Setmana".
+   * "Mes".
+Allow the user to:
+   * Add an event.
+   * Edit an event.
+   * Delete an event.
+   * Open event details.
+   * Navigate between dates.
+Use realistic school-related sample events.
+14. GAMIFICATION AND ACHIEVEMENTS
+Improve the challenges and rewards section.
+Include:
+   * Daily challenges.
+   * Weekly challenges.
+   * Monthly goals.
+   * Current study streak.
+   * Total points.
+   * User level.
+   * Achievements.
+   * Mascot customization.
+Example achievements:
+   * "Primers passos".
+   * "Una setmana constant".
+   * "Amant dels apunts".
+   * "Mestre dels tests".
+   * "Sempre preparat".
+Make the chick mascot react to the student's progress.
+Rewards must encourage consistency, effort and personal improvement, not only high grades.
+Keep friend challenges optional.
+15. PROFILE AND SETTINGS
+Create a complete profile and settings section.
+User profile
+Display:
+   * Profile picture.
+   * Full name.
+   * Email.
+   * Education level.
+   * School.
+   * Municipality.
+   * Comarca.
+   * Subjects.
+   * Points.
+   * Current level.
+   * Study streak.
+Allow the user to edit personal and educational information.
+Settings
+Create a settings screen called:
+"Configuració".
+Include the following sections:
+Appearance
+   * "Mode clar".
+   * "Mode fosc".
+   * "Seguir el sistema".
+The dark mode must change the entire application, including cards, text, menus, inputs and navigation bars.
+Save the user's preference.
+Personalization
+   * Change profile picture.
+   * Customize the chick mascot.
+   * Change accent color if possible.
+   * Edit school information.
+   * Edit subjects.
+   * Edit educational level.
+Notifications
+   * Homework reminders.
+   * Upcoming exam reminders.
+   * Daily study reminders.
+   * Achievement notifications.
+Allow the user to enable or disable each option.
+Accessibility
+   * Text size.
+   * Reduced animations.
+   * Clear visual contrast.
+Account
+   * Edit profile.
+   * Change password.
+   * Privacy information.
+   * Log out.
+All settings must have meaningful interactions.
+16. ANIMATIONS AND TRANSITIONS
+Improve the existing animations across the entire application.
+Use smooth, subtle animations for:
+   * Page transitions.
+   * Opening cards.
+   * Button interactions.
+   * Progress bars.
+   * Achievement notifications.
+   * Quiz feedback.
+   * Mascot expressions.
+   * AI loading.
+   * Switching between light and dark mode.
+Avoid excessive animations that make the application slow or distracting.
+Use the supplied chick animations wherever possible.
+Respect accessibility preferences for reduced motion.
+17. DATA MANAGEMENT AND FUNCTIONAL BEHAVIOR
+I want the application to behave consistently.
+Do not create buttons that look functional but do nothing.
+Every important button must:
+   * Navigate to the appropriate page.
+   * Open a relevant dialogue.
+   * Trigger an action.
+   * Update the interface.
+   * Display a clear confirmation or error message.
+Keep the user's information persistent between sessions whenever the selected backend supports it.
+Use properly structured data for:
+   * Users.
+   * Subjects.
+   * Documents.
+   * Tasks.
+   * Quizzes.
+   * Quiz results.
+   * Study summaries.
+   * Teacher conversations.
+   * Achievements.
+   * Settings.
+Keep personal data separated between accounts.
+Do not allow one student to see another student's private documents, conversations or educational information.
+If a feature cannot be fully implemented with the current project configuration, create the appropriate interface and clearly identify the missing backend or integration requirements. Do not claim that something is working when it is only a visual simulation.
+18. FINAL ACCEPTANCE CHECKLIST
+Before considering the improvements complete, check all of the following:
+   1. The application is entirely in Catalan.
+   2. The generic chick has been replaced with my supplied mascot images.
+   3. Reinaldo's account is personalized correctly.
+   4. The other three authorized email addresses can register.
+   5. Unauthorized emails cannot register.
+   6. There is no demonstration login button.
+   7. Every subject has a summary and an interactive quiz.
+   8. Uploaded documents can be organized by subject.
+   9. Supported documents can be used as AI context when document processing is configured.
+   10. The Gemini-powered assistant uses PiuApunts branding in its interface.
+   11. Students can communicate with teachers through the communication section.
+   12. There is a dedicated homework management section.
+   13. Calendar events can be viewed and managed.
+   14. Dark mode works throughout the application.
+   15. Main sections can be navigated using swipe gestures on mobile.
+   16. The application works in portrait and landscape orientations.
+   17. Text does not overflow cards or screen boundaries.
+   18. Buttons and navigation elements have meaningful actions.
+   19. User information and settings persist where supported.
+   20. The existing project structure and working features have been preserved.
+Final objective:
+Transform the current PiuApunts project into a convincing, polished and highly interactive educational platform prototype.
+It should look like a real application designed for secondary school students in Catalonia, with a personalized student account, useful educational resources, AI-assisted learning, teacher communication, document management and gamification.
+Prioritize reliability, usability, consistent design and functional navigation over simply adding more visual elements.
+Do not remove existing working functionality while making these improvements.
+Prompt 3:
+Before making any changes, carefully read and analyze the ENTIRE 23 KB requirements block provided below. Do not skip, skim, summarize or ignore any section.
+Treat that complete block as the main specification for improving the existing PiuApunts application.
+Pay special attention to authentication, personalized accounts, uploaded documents, Gemini AI, educational content, teacher communication, animations and responsive design.
+Inspect all uploaded images and files, especially the different PiuApunts chick mascot animations, and use them as requested.
+Only after fully understanding ALL the instructions, implement the improvements carefully, preserving existing working features and avoiding incomplete or fake functionality.
+
+
+
+
+haz a este pollo a cuerpo completo un poco reordito pero no redondo que tenga forma de pollo y manten el estilo de la imagen ademas hazlo in fondo, o sea fondo transparente.
+Generalitat de Catalunya   
+Departament d'Educació i Formació Professional 
+Institut Salvador Vilaseca 
+Carrer de Misericòrdia, 12 Bis, 
+43205 Reus, Tarragona [a]
+Premis inJUè: presentació
+	Nom i cognoms: Alitson, Eric Cid, Reinaldo i Maria Andrea.
+	Qualificació final:
+	Dia: 
+	Observacions: Encara li falta desenvolupament a l’idea però creiem que això pot explicar bastant bé perquè PiuApunts és viable
+	
+
+
+
+Quin producte o servei en el vostre dia a dia com a estudiants? 
+Proposem crear PiuApunts, una aplicació educativa que centralitzi les eines d'estudi, la gestió de les tasques i la intel·ligència artificial en un mateix espai. L'objectiu és ajudar els estudiants a organitzar-se, entendre millor els continguts i adquirir hàbits d'estudi més constants, mitjançant eines intel·ligents i elements de gamificació. Necessitem una aplicació com aquesta ja qué es complicat estudiar i mantenir-se al dia amb l’institut
+Les solucions d’aquest repte permeten avançar cap a la consecució dels següents ODS: 
+●
+ ODS 4. Garantir una educació inclusiva, equitativa, de qualitat i promoure oportunitats d'aprenentatge durant tota la vida per a tothom       . 
+● ODS 6. Garantir la disponibilitat i una gestió sostenible de l'aigua, i el sanejament per a totes les persones. 
+● ODS 7. Garantir l'accés a una energia assequible, segura, sostenible i moderna per a totes les persones. 
+● ODS 11. Aconseguir que les ciutats i els assentaments humans siguin inclusius, segurs, resilients i sostenibles. 
+● ODS 12. Garantir modalitats de consum i producció sostenibles. 
+Resum del projecte empresarial en pdf de com a màxim 10 pàgines /diapositives per resum.
+
+
+Introducció
+Actualment, els estudiants utilitzem diferents plataformes per organitzar les tasques, consultar apunts, estudiar i comunicar-nos amb els professors. A més, les eines d'intel·ligència artificial poden ser útils, però sovint no estan connectades amb els materials concrets de cada assignatura ni amb les necessitats de cada alumne.
+Aquesta situació pot dificultar l'organització i fer que alguns estudiants acabin estudiant principalment abans dels exàmens, en lloc de mantenir una rutina d'aprenentatge.
+Per això neix PiuApunts, una plataforma que busca reunir aquestes funcions en una sola aplicació. Combinarà la gestió acadèmica, una base de dades de materials, eines d'IA adaptades als continguts de classe i un sistema de motivació inspirat en la gamificació.
+La nostra finalitat és que estudiar sigui més accessible, organitzat i entretingut, i que cada alumne pugui avançar al seu ritme.
+Concreció del projecte i ODS
+PiuApunts serà una plataforma digital destinada principalment a estudiants de secundària, amb possibilitat d'ampliar-se en el futur a altres nivells educatius. També tindrà eines per als professors, que podran compartir materials, publicar tasques i enviar avisos.
+La plataforma combinarà tres grans elements:
+   * Organització acadèmica: apunts, documents, assignatures, tasques, calendaris i notificacions.
+   * Intel·ligència artificial educativa: resums, esquemes, qüestionaris, fitxes de repàs i explicacions basades en els materials de classe.
+   * Gamificació: mascotes, reptes, objectius diaris i setmanals, recompenses i activitats entre amics.
+Relació amb els Objectius de Desenvolupament Sostenible
+ODS 4 – Educació de qualitat (relació principal). PiuApunts vol facilitar l'accés a recursos d'estudi i oferir eines adaptades als diferents ritmes i necessitats d'aprenentatge.
+ODS 9 – Indústria, innovació i infraestructures. El projecte aplica tecnologies digitals, bases de dades i intel·ligència artificial per desenvolupar una nova eina educativa.
+ODS 8 – Treball digne i creixement econòmic. Si el projecte arriba a convertir-se en una empresa, podria generar activitat econòmica i ocupació en àmbits com la programació, el disseny, el manteniment i el suport educatiu.
+ODS 11 – Ciutats i comunitats sostenibles. PiuApunts podria contribuir a crear comunitats educatives més inclusives, connectant estudiants, professors i centres educatius i facilitant l'accés a recursos d'aprenentatge.
+Els ODS 4 i 9 són els que tenen una relació més directa amb la proposta. La contribució als ODS 8 i 11 dependria del desenvolupament real del projecte i de les seves col·laboracions.
+Estructura del projecte
+
+Funcionament general
+El sistema s'organitzaria mitjançant una base de dades que connectaria els usuaris, les assignatures, els documents, les tasques i el progrés acadèmic.
+Esquema de funcionament:
+   1. Accés: l'estudiant o professor entra a la plataforma i selecciona el seu perfil, centre i assignatures.
+   2. Organització: els professors comparteixen tasques, avisos i materials. Els estudiants també poden crear i organitzar els seus apunts.
+   3. Intel·ligència artificial: l'alumne selecciona un material i pot generar un resum, un esquema, preguntes de pràctica o una explicació.
+   4. Pràctica: l'estudiant resol activitats i qüestionaris per comprovar què ha après.
+   5. Seguiment: el sistema registra el progrés per temes i proposa activitats de repàs segons les necessitats de l'alumne.
+   6. Motivació: les activitats completades permeten aconseguir punts, personalitzar mascotes i participar en reptes.
+Producció i desenvolupament
+El desenvolupament es faria per fases. Primer es crearia un prototip amb les funcions essencials: organització de materials, eines d'estudi amb IA i sistema de seguiment. Després es provaria amb un grup reduït d'estudiants i professors per detectar errors i millorar-lo abans d'una possible expansió.
+Finançament i model de negoci
+Proposem un model freemium: una versió gratuïta amb les funcions principals i una subscripció opcional amb eines avançades d'IA, més emmagatzematge o altres serveis.
+També es podrien oferir llicències per a centres educatius i aconseguir finançament mitjançant ajuts a l'emprenedoria, premis, patrocinis i col·laboracions tecnològiques.
+Les principals despeses serien el desenvolupament, el disseny, els servidors, l'emmagatzematge, l'ús dels models d'IA, el manteniment i la seguretat. Per controlar els costos, caldria limitar l'ús de les funcions més costoses i optimitzar els recursos.
+Màrqueting i difusió
+Per donar a conèixer PiuApunts, proposaríem fer demostracions en centres educatius, crear vídeos breus, publicar contingut a les xarxes socials i col·laborar amb professors i entitats educatives. També podríem utilitzar codis QR i formularis per recollir opinions i trobar estudiants interessats a provar-la.
+Avantatges i riscos
+El principal avantatge és reunir en una mateixa plataforma l'organització acadèmica, la IA educativa i la motivació mitjançant reptes.
+Els riscos principals serien el cost dels serveis d'IA, possibles errors en les respostes generades, la protecció de les dades dels menors i la dependència excessiva de la tecnologia. Per reduir-los, caldria revisar els continguts, protegir les dades, establir permisos i assegurar que la IA sigui una eina de suport, no un substitut dels professors ni de l'esforç personal.
+
+
+Who 
+A qui va dirigit? 
+PiuApunts està pensat principalment per a estudiants de secundària de Catalunya que vulguin organitzar-se millor i millorar els seus hàbits d'estudi.
+També va dirigit als professors, que podrien utilitzar la plataforma per compartir materials, gestionar tasques i mantenir una comunicació més centralitzada amb els alumnes.
+En el futur, es podria ampliar a estudiants de batxillerat i cicles formatius.
+What 
+Descripció de l'eina ludificada. 
+PiuApunts és una aplicació educativa que combina eines d'organització acadèmica, intel·ligència artificial i gamificació.
+Inclouria una base de dades d'apunts i documents organitzats per assignatures i temes; un sistema de tasques, avisos i calendaris; eines d'IA per generar materials d'estudi; i un sistema de mascotes, reptes i recompenses.
+Els estudiants podrien personalitzar la seva experiència, participar en reptes amb amics i compartir els seus resultats voluntàriament.
+Les recompenses no dependrien únicament de les notes, sinó també de la constància, l'esforç i la millora personal.
+How 
+Com es juga/s'utilitza? (Esquema tècnic).
+L'estudiant accedeix a la seva assignatura i consulta els materials disponibles. Pot estudiar-los directament o utilitzar la IA per crear resums, esquemes, targetes de memòria i qüestionaris.
+Després de practicar, el sistema registra els resultats i identifica quins continguts convé repassar. D'aquesta manera, pot proposar noves activitats i petits objectius diaris.
+A mesura que completa les activitats, l'estudiant aconsegueix punts i recompenses per progressar amb la seva mascota i participar en reptes.
+Els professors també podrien publicar tasques, materials i avisos per mantenir la classe organitzada.
+
+
+Where 
+Especifiqueu l'espai físic o virtual on es desenvolupa el projecte. És només a dins de l'aula? Al pati? Involucra les cases dels alumnes o el barri? Descriviu si cal algun tipus d'instal·lació o suport digital. 
+PiuApunts seria una plataforma virtual accessible des de mòbils, tauletes i ordinadors.
+Es podria utilitzar a l'aula, a casa, a la biblioteca o en qualsevol altre lloc amb connexió a Internet. Necessitaria una instal·lació física per a allotjar els servidors, ja que els materials i les dades estarien allotjats en aquests servidors.
+La idea és que l'aplicació pugui acompanyar l'estudiant tant durant les classes com en les seves sessions d'estudi a casa.
+
+
+When 
+Calendari d'aplicació. 
+El desenvolupament es plantejaria en diverses fases:
+   * Primera fase: recollir opinions dels estudiants i professors mitjançant formularis i definir les funcions principals.
+   * Segona fase: dissenyar l'aplicació i crear un prototip funcional.
+   * Tercera fase: provar el prototip amb un grup d'estudiants i recollir suggeriments.
+   * Quarta fase: corregir errors, millorar les funcions i preparar una primera versió.
+   * Cinquena fase: ampliar progressivament l'accés a altres estudiants i centres educatius.
+Un cop disponible, l'aplicació es podria utilitzar diàriament amb activitats curtes de repàs, a més de servir per consultar les tasques i els materials durant tot el curs.
+Why 
+Quina mancança de sostenibilitat heu detectat?
+Hem detectat que molts estudiants han de combinar diferents plataformes per organitzar les tasques, consultar materials i estudiar. A més, no sempre disposen d'eines que relacionin la intel·ligència artificial amb els continguts concrets que treballen a classe.
+També volem afrontar una altra dificultat: la falta de constància en els hàbits d'estudi. Sovint es deixa l'estudi per als dies anteriors a un examen, en lloc de repassar una mica cada dia.
+PiuApunts vol respondre a aquestes necessitats centralitzant les eines acadèmiques i transformant l'aprenentatge diari en una experiència més motivadora.
+Per comprovar que aquestes necessitats són reals i que la proposta resulta útil, utilitzarem formularis i opinions d'estudiants i professors.
+
+
+
+
+Sinergies empresarials 
+Identifiqueu empreses locals o entitats (com la Fundació URV, l'Ajuntament d'Altafulla o empreses de reciclatge) que podrien aportar coneixement, finançament o materials. Com els beneficia a ells ajudar-vos?
+Per desenvolupar PiuApunts, ens agradaria establir col·laboracions amb empreses tecnològiques, entitats educatives i institucions del territori.
+Universitat Rovira i Virgili (URV) i Fundació URV: podrien aportar assessorament, coneixement tecnològic i orientació empresarial per convertir la idea en un projecte viable.
+REDESSA: podria oferir orientació sobre emprenedoria, innovació i desenvolupament empresarial, així com informació sobre possibles programes d'incubació.
+Ajuntament de Reus i entitats educatives locals: podrien ajudar-nos a contactar amb centres educatius, difondre el projecte i estudiar la possibilitat de fer una prova pilot.
+Empreses de models de llenguatge i IA generativa: podrien proporcionar accés a tecnologia per crear resums, explicacions i qüestionaris adaptats als materials d'estudi.
+Empreses de hosting i serveis al núvol: podrien aportar allotjament, emmagatzematge i infraestructura per mantenir l'aplicació.
+Plataformes de publicitat i comunicació: podrien ajudar-nos a donar visibilitat al projecte i arribar a més centres i estudiants, sempre evitant la publicitat invasiva o basada en dades personals de menors.
+Start.Cat: Podria fer realitat el nostre projecte controlant pressupostos etc.
+Aquestes col·laboracions podrien beneficiar les empreses donant-los visibilitat en un projecte educatiu innovador i oferint-los l'oportunitat de mostrar l'aplicació de les seves tecnologies en un entorn amb finalitat social. Nosaltres podríem obtenir assessorament, recursos, serveis tecnològics o possibles descomptes.
+De moment, són col·laboracions que ens agradaria aconseguir, no acords ja establerts.
+
+
+
+
+Creativitat i innovació 
+Expliqueu quin és el 'factor wow' del projecte. Utilitzeu una tecnologia poc habitual? Heu girat un concepte avorrit per fer-lo divertit? Compareu-lo breument amb una solució existent i digueu per què la vostra és millor.
+El nostre factor wow és convertir l'estudi en una experiència més divertida i motivadora, amb l'objectiu de canviar els hàbits d'aprenentatge dels estudiants.
+PiuApunts incorporaria mascotes personalitzables, reptes acadèmics individuals o entre amics, objectius diaris, setmanals i mensuals, recompenses i petits ginys amb activitats per aprendre alguna cosa nova cada dia.
+La gamificació estaria connectada amb el progrés acadèmic: l'estudiant podria aconseguir recompenses per la constància, l'esforç i la millora, no només per obtenir notes altes.
+Què ens diferencia d'altres aplicacions?
+   * Google Classroom se centra principalment en la gestió de classes, tasques i comunicació entre professors i alumnes.
+   * Duolingo utilitza reptes, punts i recompenses per motivar l'aprenentatge constant.
+   * Les eines generals d'IA permeten fer preguntes i obtenir respostes, però no necessàriament estan organitzades segons les assignatures i els materials concrets de cada estudiant.
+PiuApunts vol reunir aquests tres enfocaments en una mateixa plataforma i orientar-los a les necessitats educatives dels estudiants de Catalunya.
+La innovació no consisteix només a afegir mascotes o utilitzar IA, sinó a connectar l'organització de les classes, l'aprenentatge personalitzat i la motivació diària en una sola experiència.
+
+
+Perspectiva de gènere 
+Com es garanteix que l'eina sigui inclusiva. 
+Volem que PiuApunts sigui una eina inclusiva i accessible per a tots els estudiants, independentment del gènere o de les seves característiques personals.
+Per aconseguir-ho, proposaríem utilitzar un llenguatge respectuós, evitar estereotips en les mascotes i els elements visuals, oferir les mateixes possibilitats a tots els usuaris i permetre personalitzar l'aparença de l'aplicació.
+També caldria vigilar que les eines d'intel·ligència artificial no generessin respostes discriminatòries ni reproduïssin estereotips de gènere.
+Els reptes i les classificacions serien opcionals i estarien pensats per fomentar la participació, no per comparar negativament els estudiants. Cada persona hauria de poder avançar al seu ritme.
+
+
+Equip 
+Presenteu els membres del grup destacant el rol de cadascú (qui és el creatiu, qui el tecnològic, qui el gestor). Podeu incloure una foto o un avatar de l'equip.
+El nostre equip està format per quatre membres amb habilitats complementàries:
+Alitson – Creativitat i recerca d'idees. S'encarrega principalment de la part creativa i de buscar noves idees i informació per al projecte. També organitza i estructura el projecte prenent les iniciatives.
+Eric Cid – Idees i tasques pràctiques. Contribueix amb noves propostes i participa en la realització de tasques pràctiques i en el desenvolupament de les idees.
+Reinaldo – Gestió i desenvolupament d'idees. S'encarrega de l'organització del projecte, de desenvolupar i estructurar les idees i de l'edició de continguts multimèdia.
+Maria Andrea – Part artística i creativa. Se centra en els aspectes artístics i visuals, aportant idees creatives per a la identitat i el disseny de l'aplicació.
+La combinació de les nostres habilitats ens permet treballar en diferents àmbits del projecte i desenvolupar una proposta conjunta.
+
+
+Conclusió 
+Mesura de l'èxit. Quins indicadors fareu servir per saber que funciona. Una frase final impactant i dades de contacte.
+PiuApunts neix amb la intenció de resoldre una necessitat que coneixem de primera mà com a estudiants: disposar d'un espai on organitzar els estudis, trobar eines útils per aprendre i mantenir la motivació durant tot el curs.
+Volem demostrar que la tecnologia i la intel·ligència artificial poden ajudar a millorar l'aprenentatge quan s'utilitzen de manera responsable i estan adaptades a les necessitats dels estudiants.
+Com mesurarem l'èxit?
+Per saber si PiuApunts funciona, proposaríem observar diferents indicadors:
+   * Nombre d'estudiants que s'hi registren i que utilitzen l'aplicació habitualment.
+   * Freqüència amb què els alumnes completen activitats i reptes de repàs.
+   * Millora dels resultats en els qüestionaris sobre els continguts treballats.
+   * Valoració dels estudiants i professors mitjançant enquestes.
+   * Nombre de centres educatius interessats a provar o utilitzar la plataforma.
+   * Millora percebuda dels hàbits d'organització i estudi dels alumnes.
+Aquests indicadors ens permetrien comprovar quines funcions són útils i quines necessiten millores.
+
+
+Nuestro equipo es conformado por:
+Alitson: Parte Creativa y buscadora de ideas e información.
+Eric cid: Aportador de ideas y trabajos practicos
+Reinaldo: Gestion y desarrollo de ideas y edicion de multimedia
+Maria Andrea: Artística y Creativa.
+Nuestra idea queremos que cumpla los ODS y tambien tenemos pensado hacer sinergias empresariales con plataformas de publicidad, hosting, pero sobretodo de modelos de lenguaje de IA, también IA generativa. Creo que nuestro factor Wow es la manera original y divertida de motivar a los estudiantes a estudiar cada día para cambiar sus hàbitos de estudio.
+Guiaros con esto hay que incluir TODAS las bases: https://classroom.google.com/c/ODc4MDQ2NTEwNTQ4/m/OTAzMTI5MTAxNjI0/details
+
+
+Algunas preguntas que habíamos puesto Eric y yo ya no estan, recomiendo que pongamos todo tipo de preguntas y luego seleccionamos las mejores preguntas. Quiero que nos centremos más en las funciones de bases de datos apuntes y aprendizaje adaptado en lugar de estar demasiado proponentes con mecánicas de intuitividad como mascotas virtuales. He creado un documento en el que intentaré estructurar más el trabajo y poner ideas, señalar cuales son los puntos fuertes de nuestra idea para los premios InJué y cuales son los puntos malos. Debo mencionar también que la versión anterior de la descripción del formulario era muy mala y estaba llena de faltas de ortografía y creo que sigue un poco así. Para el logo de la aplicación había pensado que la cara del pollito ocupe toda la pantalla y tenga un sombrero en forma de libro, intenté hacer un boceto rápido que espero que se pueda mejorar y que os guste y tengamos en cuenta su estructura para el diseño final.​ No sera este el diseño, solo os digo que me gustaría que la estructura fuera algo asi luego hay que añadirle todos los detalles y etc. Pero en serio, sobretodo para Mariaandrea y Alitson, estoy notando que nos estais quitando participación a mi y al Eric. Ignorad las faltas de ortografía y léxico de este mensaje solo intento que se entienda lo que quiero decir. Que sepais que siempre teneis este documento para poner ideas o intentar estructurar cosas, nadie puede borrar cosas de la pestaña del otro, el documento es para estructurar y tener un sitio por donde pillar.
+​
+
+
+--
+Reinaldo  
+
+
+Creo que esto podria hacer realidad en un futuro nuestra app si ganamos:
+https://start.cat/#contact
+
+
+
+
+  
+
+Algunas preguntas que habíamos puesto Eric y yo ya no estan, recomiendo que pongamos todo tipo de preguntas y luego seleccionamos las mejores preguntas. Quiero que nos centremos más en las funciones de bases de datos apuntes y aprendizaje adaptado en lugar de estar demasiado proponentes con mecánicas de intuitividad como mascotas virtuales. He creado un documento en el que intentaré estructurar más el trabajo y poner ideas, señalar cuales son los puntos fuertes de nuestra idea para los premios InJué y cuales son los puntos malos. Debo mencionar también que la versión anterior de la descripción del formulario era muy mala y estaba llena de faltas de ortografía y creo que sigue un poco así. Para el logo de la aplicación había pensado que la cara del pollito ocupe toda la pantalla y tenga un sombrero en forma de libro, intenté hacer un boceto rápido que espero que se pueda mejorar y que os guste y tengamos en cuenta su estructura para el diseño final.​ No sera este el diseño, solo os digo que me gustaría que la estructura fuera algo asi luego hay que añadirle todos los detalles y etc. Pero en serio, sobretodo para Mariaandrea y Alitson, estoy notando que nos estais quitando participación a mi y al Eric. Ignorad las faltas de ortografía y léxico de este mensaje solo intento que se entienda lo que quiero decir. Que sepais que siempre teneis este documento para poner ideas o intentar estructurar cosas, nadie puede borrar cosas de la pestaña del otro, el documento es para estructurar y tener un sitio por donde pillar.
+​
+
+
+--
+Reinaldo
+  
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+L’Aplicació de PiuApunts pluja d’idees i funcions principals:
+Funciones
+     -     Sirve como Classroom
+   * Sistema parecido a duolingo
+   * Funciones de NotebookLM y Algor
+   * Sistema Diario
+   * Sistema de recompensas
+   * Gestion por parte de alumnos y profesores
+   * Notificaciones perzonalizables
+   * Apuntes compartidos
+   * Guias de estudio
+   * Mensajes motivadores con voz y texto de mascotas
+   * Recordatorios
+   * Misiones diarias
+   * Fomentar estudio Diario
+   * Preparar examenes antes de que el alumno lo pida y esquemas tambien
+   * Dar empleo de alguna forma a gente con la app (gestion, actualizaciones, arte, ayuda a profes etc)
+   * Impulsar la IA con humanidad
+Mi idea[b]
+Al principio salen 3 estudiantes (Maria Andrea, Eric y Alitson por ej), que les llega las notas de sus examenes al movil y resulta que a todos les ha salido mal o no como esparaban, sale una pequeña escena de como estaban estudiando el dia anterior, que estaban buscando apuntes regados por todos los corros y apartados del classroom que se habian olvidado de trabajos que tenian que hacer, que estudiaban con IA y ella a pesar de haberle enviado el contenido de su examen en pdf, metio cosas en la explicacion que no tenian nada que ver con el tema y ademas usaba un lenguaje muy raro para ellos que no entendian del todo bien con lo que habia en clase, no les daba ejemplos, les costaba hacer esquemas y de todo vamos. Entonces cuando se acaba la escena del recuerdo aparece otro estudiante enseñando un movil y va elegante(Reinaldo), y dice ya teniu PiuApunts? Empieza a explicar todo lo que se puede hacer con ella y lo va enseñando a los demas en su movil, (la pantalla se divide, en una se ven los estudiantes y en la otra la app del movil), Dice que tambien se puede usar como pagina web en el ordenador aunque solo sera un fragmento eso y no se enseñara la version web porque no existe. Entonces cada uno se descarga PiuApunts, y lo usan cada dia, y sacan mejores notas en sus proximos examenes, el resto del video explicaremos el proyecto empresarial los 4, esta 1r parte que decribi tiene que ser tipo un anuncio.
+
+Instrucciones Injué:
+“b. Enllaç d’un enregistrament audiovisual de la presentació del projecte amb una
+durada màxima de 2 minuts allotjada en una plataforma virtual (Youtube, Vimeo o
+similar) en format horitzontal i que es pugui visualitzar per part de l’organització.
+Totes les imatges i música hauran de ser lliures de drets d’autor o, si són de propietat,
+amb cessió expressa d’aquests drets a la Diputació de Tarragona. La resolució del
+vídeo ha de ser Full HD (1920x1080 px), o superior. Així mateix, caldrà que el so de
+l’enregistrament audiovisual s’escolti de forma correcta i nítida o, alternativament,
+disposi de transcripció sobreimpresa a mode de subtítols.”
+
+
+
+
+
+
+
+
+Anàlisi de PiuApunts per als premis InJUè
+La meva opinió és que PiuApunts és una idea viable i té potencial per presentar-se als premis, però necessita una cosa important: deixar de semblar una aplicació que vol reunir totes les funcions educatives existents i convertir-se en una solució molt concreta a un problema real dels estudiants.
+De fet, estic bastant d'acord amb el que proposes al missatge per al grup: les bases de dades, els apunts i l'aprenentatge adaptat haurien de ser el centre de l'aplicació. Les mascotes, les missions i les recompenses poden ajudar a motivar, però no haurien de ser el motiu principal pel qual PiuApunts és útil.
+1. És viable?
+Sí, però cal diferenciar dues coses:
+   * Viabilitat com a projecte empresarial: sí. Podeu dissenyar una proposta coherent, explicar com funcionaria, a qui ajudaria i com es podria sostenir econòmicament.
+   * Viabilitat com a aplicació completa: és molt més difícil. Construir una plataforma amb Classroom, intel·ligència artificial, bases de dades, missatgeria, notificacions, mascotes i sistemes de recompenses requereix molt de temps, programació i manteniment.
+No necessiteu construir tota l'aplicació per presentar-la. Necessiteu demostrar que heu identificat una necessitat, que la vostra solució té sentit i que sabeu com començaríeu a desenvolupar-la.
+El principal problema actual és l'abast. Si intenteu fer un Classroom + Duolingo + NotebookLM + Algor Education, podeu acabar amb moltes funcions, però sense cap característica que diferenciï realment PiuApunts.
+2. ¿Qué hace diferente a PiuApunts?
+Aquí está uno de los puntos más importantes: he comparado vuestra propuesta con algunas de las herramientas que mencionáis.
+「Google Classroom」 - iPadアプリ | APPLION
+Google Classroom
+Organización de clases, materiales, tareas, avisos y entregas.
+Classroom Help+1
+PiuApunts no debería intentar reconstruir todo Classroom. Su valor debería estar en lo que sucede después de recibir los apuntes y las tareas: estudiar y aprender.
+Beyond Productivity: The Power of AI as an Accessibility Tool | UC Davis IET
+NotebookLM
+Trabaja con documentos y fuentes para generar materiales de estudio, como cuestionarios y tarjetas de memoria.
+AI Study Tool for Students+1
+PiuApunts tendría que aportar algo más que generar resúmenes: organizar el material de las asignaturas y adaptar el repaso al progreso del estudiante.
+Algor Education :: Behance
+Algor Education
+Convierte materiales en resúmenes, mapas conceptuales, cuestionarios y tarjetas de memoria.
+Guía Algor Education+1
+No podéis presentar esas herramientas como una innovación exclusiva vuestra. La innovación debe estar en cómo las combináis y las adaptáis a las necesidades del alumnado de secundaria en Cataluña.
+Duolingo Acquires NextBeat Gaming Team to Supercharge Music Learning Platform | DUOL Stock News
+Duolingo
+Utiliza experiencia, rachas, misiones y retos para fomentar la constancia.
+Duolingo Blog+1
+Podéis inspiraros en su motivación, pero la gamificación debería ser secundaria.
+Mi propuesta de diferenciación
+Yo definiría PiuApunts con esta idea:
+Una plataforma de estudio adaptada al sistema educativo de Cataluña que conecta los materiales de clase con un sistema de aprendizaje personalizado.
+La diferencia estaría en cuatro aspectos:
+   1. Centralización: todos los apuntes, documentos, actividades y recursos de cada asignatura estarían organizados en un mismo lugar.
+   2. Inteligencia artificial contextualizada: la IA trabajaría principalmente con los materiales de clase, en lugar de dar respuestas genéricas sin conocer qué se ha explicado.
+   3. Aprendizaje adaptativo: la aplicación detectaría qué conceptos domina el estudiante y cuáles necesita repasar.
+   4. Continuidad: PiuApunts ayudaría a organizar el estudio durante todo el trimestre, no solamente cuando se acerca un examen.
+No competiría por tener más funciones que las demás aplicaciones. Competiría por ofrecer una experiencia de estudio más coherente y adaptada al alumnado al que se dirige.
+3. Cómo organizaría las funciones de PiuApunts
+Mi recomendación es dividirlas en tres sistemas principales y uno complementario.
+1. Sistema de apuntes y bases de datos
+Prioridad máxima
+Modern Education Mobile App. by M Rabbi Rezwan🔥 for Nodus Labs - Product on Dribbble
+dribbble.com
+Este sería el núcleo de PiuApunts.
+   * Organización por centro, curso, asignatura, tema y unidad.
+   * Apuntes compartidos entre profesores y estudiantes.
+   * Almacenamiento de documentos PDF, imágenes y textos.
+   * Clasificación de materiales por fecha y tema.
+   * Posibilidad de guardar apuntes personales.
+   * Sistema de permisos para decidir quién puede consultar, editar o compartir cada recurso.
+Lo interesante: cuando un profesor comparte un tema, los alumnos pueden encontrar todos los recursos relacionados en un solo sitio, sin tener que buscar entre conversaciones, archivos y plataformas diferentes.
+2. Inteligencia artificial educativa
+Prioridad máxima
+AI Study Helpers : Explain AI
+trendhunter.com
+La IA aprovecharía los materiales guardados en la base de datos.
+   * Crear resúmenes de distintos niveles de profundidad.
+   * Convertir apuntes en esquemas.
+   * Generar mapas conceptuales.
+   * Crear tarjetas de memoria.
+   * Preparar simulacros de examen.
+   * Explicar conceptos paso a paso.
+   * Responder preguntas indicando de qué documento o apartado procede la información.
+Una función especialmente interesante sería que el alumno pudiera elegir cómo necesita estudiar: explicación sencilla, explicación detallada, esquema o preguntas de práctica.
+Importante: la IA debe reconocer cuándo no encuentra información suficiente y evitar inventarse contenido. Los materiales generados deberían poder revisarse por el profesor.
+3. Aprendizaje adaptativo
+Prioridad máxima
+EduMind AI - Personalized Learning Platform
+edumindai.com
+Este podría ser vuestro factor diferenciador más interesante.
+La aplicación registraría el progreso de cada alumno y utilizaría los resultados para adaptar las siguientes actividades.
+Por ejemplo:
+   * El estudiante realiza un cuestionario de 15 preguntas.
+   * PiuApunts identifica los conceptos que le han resultado más difíciles.
+   * Le propone ejercicios específicos sobre esos conceptos.
+   * Programa repasos posteriores.
+   * Cuando se acerca un examen, prepara un plan de estudio según el tiempo disponible y los conocimientos que necesita reforzar.
+Así, dos estudiantes que utilizan los mismos apuntes podrían recibir planes de estudio diferentes.
+La aplicación no debería limitarse a decir qué nota has obtenido, sino ayudarte a descubrir qué necesitas aprender a continuación.
+4. Motivación y organización
+Complementario
+毎日の学習を楽しく管理🐣webアプリ「ぴよこちぇっく」をつくりました！｜なこ＠中受2028年組│自分のペースで歩く中学受験
+note.com
+Aquí entraría el sistema que habíais pensado inicialmente.
+   * Mascota personalizable.
+   * Misiones diarias y semanales.
+   * Recompensas por constancia.
+   * Retos cooperativos entre compañeros.
+   * Calendario de exámenes y entregas.
+   * Notificaciones personalizables.
+   * Mensajes motivadores.
+Evitaría recompensar exclusivamente las notas altas. Es mejor reconocer la constancia, la mejora personal, la colaboración y el esfuerzo. Así no se perjudica a quienes tienen más dificultades para estudiar.
+La mascota del pollito con el sombrero de libro puede funcionar perfectamente como identidad visual, pero no debería ocupar el protagonismo de la experiencia educativa.
+Una función que añadiría: el planificador inteligente
+Creo que merece especial atención.
+Imaginemos que un estudiante tiene un examen de historia dentro de siete días. PiuApunts conoce los temas que entran porque están organizados en la asignatura.
+La aplicación podría:
+   * Consultar qué temas debe estudiar.
+   * Evaluar qué conocimientos tiene ya.
+   * Distribuir los repasos durante los días disponibles.
+   * Preparar cuestionarios según sus dificultades.
+   * Recordarle cuándo debería continuar estudiando.
+Esto conecta vuestras tres funciones principales: base de datos, IA y aprendizaje adaptativo.
+4. Cómo explicaría la aplicación
+Vuestra descripción original tiene buenas intenciones, pero mezcla demasiadas funciones y no termina de explicar cuál es el problema que solucionáis.
+Yo la reescribiría así:
+PiuApunts: una nueva forma de estudiar
+PiuApunts es una plataforma educativa diseñada para facilitar el aprendizaje y la organización académica de los estudiantes de secundaria en Cataluña.
+Actualmente, los estudiantes utilizan diferentes herramientas para consultar apuntes, organizar tareas, preparar exámenes y resolver dudas. Además, muchas herramientas de inteligencia artificial ofrecen respuestas genéricas que no siempre se ajustan a los contenidos explicados en clase.
+Por este motivo, proponemos crear una aplicación que centralice los recursos educativos y los conecte con un sistema de inteligencia artificial y aprendizaje personalizado.
+La plataforma permitirá que profesores y estudiantes organicen y compartan apuntes, documentos y actividades por asignaturas y unidades didácticas. A partir de estos materiales, la inteligencia artificial podrá generar resúmenes, esquemas, mapas conceptuales, tarjetas de memoria y cuestionarios adaptados a diferentes niveles de dificultad.
+Una de sus principales características será el aprendizaje adaptativo. PiuApunts analizará los resultados de las actividades para identificar los contenidos que cada estudiante necesita reforzar y recomendará ejercicios y repasos personalizados. También podrá ayudar a planificar el estudio antes de los exámenes.
+Además, incorporará herramientas de organización, recordatorios y elementos de gamificación, como misiones y recompensas, para fomentar hábitos de estudio constantes y una mayor motivación.
+Nuestro objetivo es ofrecer un entorno educativo centralizado, accesible y adaptado a las necesidades reales del alumnado, donde la tecnología y la inteligencia artificial complementen el trabajo de profesores y estudiantes, sin sustituir el aprendizaje ni la enseñanza tradicional.
+Esta descripción ya presenta una identidad más clara: no es una aplicación para jugar mientras estudias, sino una aplicación para estudiar mejor que también incorpora elementos motivadores.
+5. Cómo funcionaría técnicamente
+Como has mencionado que quieres priorizar las bases de datos, creo que deberíais explicar esta parte especialmente bien. No basta con decir que habrá una base de datos: hay que explicar qué información guardará y cómo se utilizará.
+Una estructura inicial podría ser:
+Base de datos
+	Información que almacena
+	Usuarios
+	Alumnos, profesores y administradores, con sus permisos.
+	Cursos y grupos
+	Centro, curso académico y grupo.
+	Asignaturas
+	Materias y profesores correspondientes.
+	Temas
+	Unidades didácticas y contenidos.
+	Apuntes
+	Documentos, archivos, resúmenes y autores.
+	Actividades
+	Preguntas, cuestionarios y ejercicios.
+	Resultados
+	Respuestas, aciertos y errores por concepto.
+	Progreso
+	Conocimientos adquiridos y contenidos por reforzar.
+	Planificador
+	Exámenes, fechas y próximos repasos.
+	No es necesario tener todas estas bases de datos desarrolladas para el concurso, pero sí demostrar que habéis pensado cómo organizar la información.
+Ejemplo de funcionamiento
+Proceso de aprendizaje de PiuApunts
+   1. El profesor o alumno añade apuntes.
+Se guardan en la asignatura y unidad correspondiente.
+   2. La IA analiza los materiales.
+Identifica los conceptos y prepara recursos de estudio.
+   3. El alumno practica.
+Realiza un cuestionario o estudia con tarjetas de memoria.
+   4. Se actualiza su progreso.
+Se registran los resultados asociados a cada concepto.
+   5. Se adapta el siguiente estudio.
+La aplicación recomienda qué repasar y cuándo hacerlo.
+Una cosa importante: el historial de resultados debe estar asociado a cada alumno y protegido. No debería ser público ni convertirse en una clasificación de quién tiene peores notas.
+6. Cómo haría viable el proyecto empresarial
+Para los premios no basta con explicar cómo se programa la aplicación. Las bases también piden una estrategia de marketing, producción y financiación, además de ventajas competitivas y riesgos.
+Yo plantearía lo siguiente:
+Área
+	Propuesta
+	Clientes principales
+	Institutos y centros educativos de secundaria.
+	Usuarios
+	Estudiantes y profesores.
+	Marketing
+	Encuestas, demostraciones, colaboración con institutos y difusión entre estudiantes.
+	Producción
+	Desarrollo de una aplicación web adaptable a móviles y ordenadores.
+	Financiación
+	Modelo freemium y licencias para centros educativos.
+	Ingresos
+	Suscripciones institucionales y posibles servicios educativos adicionales.
+	Ventaja competitiva
+	Integración de materiales de clase, IA contextualizada y aprendizaje adaptativo.
+	¿Cómo conseguiría dinero?
+Mi propuesta sería un modelo B2B2C:
+      * Los estudiantes podrían acceder gratuitamente a las funciones esenciales.
+      * Los centros educativos podrían contratar una licencia para utilizar herramientas avanzadas de gestión y seguimiento.
+      * Se podrían buscar subvenciones y colaboraciones con entidades educativas.
+No dependería de vender datos personales ni de introducir publicidad invasiva.
+También hay que explicar los gastos: alojamiento de servidores, utilización de modelos de IA, mantenimiento, desarrollo, seguridad y asistencia técnica.
+No inventaría todavía precios ni beneficios económicos. Primero habría que calcular cuánto costaría mantener el servicio y cuántos centros estarían dispuestos a utilizarlo.
+¿Con quién podríais colaborar?
+Aquí tenéis una oportunidad importante para conseguir puntos:
+      * Universitat Rovira i Virgili: asesoramiento tecnológico y empresarial.
+      * Institut Salvador Vilaseca: primer centro para probar el prototipo.
+      * Otros institutos de Reus y alrededores: encuestas y pruebas con estudiantes y profesores.
+      * Entidades educativas y bibliotecas: difusión y acceso a recursos educativos.
+      * Ajuntament de Reus: posibles vías de colaboración relacionadas con educación y juventud.
+No presentéis estas colaboraciones como acuerdos existentes: son posibles alianzas que podéis intentar establecer.
+7. Qué mejoraría de vuestra investigación
+Me parece muy buena idea que hayáis preparado un documento compartido para reunir propuestas. Pero cambiaría ligeramente la manera de trabajar.
+Primero: validar que existe el problema
+No deis por hecho que todos los estudiantes necesitan una aplicación como esta.
+El formulario que habéis creado debería servir para descubrir qué necesitan realmente.
+Yo utilizaría preguntas como estas:
+      1. ¿Qué es lo que más dificultades te presenta a la hora de estudiar?
+      2. ¿Dónde guardas actualmente tus apuntes y materiales?
+      3. ¿Te resulta difícil organizar los contenidos de distintas asignaturas?
+      4. ¿Qué herramientas de inteligencia artificial utilizas para estudiar?
+      5. ¿Qué es lo que más echas en falta en esas herramientas?
+      6. ¿Te gustaría que una aplicación pudiera generar cuestionarios y esquemas a partir de tus propios apuntes?
+      7. ¿Te sería útil que la aplicación identificara tus dificultades y preparara repasos personalizados?
+      8. ¿Qué funciones considerarías imprescindibles?
+      9. ¿Qué te preocuparía de utilizar una aplicación educativa con IA?
+      10. ¿Participarías en una prueba de una primera versión?
+Haría también una encuesta específica para profesores, porque sus necesidades pueden ser diferentes.
+Intentad que las encuestas sean anónimas y voluntarias, y no pidáis información personal que no necesitéis.
+Un dato importante para el concurso: los resultados de las encuestas os permitirán justificar que PiuApunts responde a una necesidad real. No os limitéis a decir que a vuestros compañeros les gustaría utilizarla: mostrad qué problemas habéis detectado y qué porcentaje de participantes los comparte.
+Segundo: separar las funciones por prioridades
+Función
+	Prioridad
+	Base de datos de asignaturas y apuntes
+	Imprescindible
+	Generación de materiales mediante IA
+	Imprescindible
+	Cuestionarios y seguimiento del progreso
+	Imprescindible
+	Planes de estudio adaptativos
+	Imprescindible
+	Calendario y recordatorios
+	Alta
+	Gestión de profesores y grupos
+	Alta
+	Apuntes compartidos
+	Alta
+	Mascotas virtuales
+	Baja
+	Personalización de mascotas
+	Baja
+	Clasificaciones y recompensas
+	Baja
+	Esto no significa eliminar las mascotas. Significa que no deberíais dedicar la mayor parte del tiempo a ellas mientras las funciones educativas todavía no están definidas.
+Tercero: crear un prototipo pequeño
+No intentaría desarrollar toda la aplicación antes de presentar el proyecto.
+Haría una demostración que mostrase un caso completo:
+      1. Un alumno entra en PiuApunts.
+      2. Accede a una asignatura.
+      3. Consulta los apuntes de un tema.
+      4. Genera un resumen y un cuestionario.
+      5. Resuelve las preguntas.
+      6. La aplicación identifica sus dificultades y propone un repaso.
+Con una demostración visual de este proceso ya podríais transmitir muy bien vuestra idea.
+8. Puntos fuertes y puntos débiles de PiuApunts
+Esta es la valoración que pondría en vuestro documento compartido:
+Puntos fuertes
+	Puntos débiles actuales
+	Responde a una necesidad educativa real.
+	Tiene demasiadas funciones propuestas.
+	Puede ayudar a organizar el estudio.
+	Todavía no tiene un elemento diferenciador suficientemente definido.
+	Combina IA y materiales educativos.
+	Puede ser difícil desarrollar y mantener todas las herramientas.
+	Tiene potencial para adaptarse a diferentes asignaturas.
+	No habéis demostrado todavía que los estudiantes necesiten todas esas funciones.
+	Puede incorporar a profesores y alumnos.
+	Necesita resolver la privacidad y la seguridad de los datos.
+	Puede convertirse en un servicio empresarial.
+	Todavía falta concretar los costes y los ingresos.
+	Riesgos que deberíais mencionar
+Especialmente por tratarse de una aplicación dirigida a menores:
+      * Errores de IA: los materiales deben indicar sus fuentes y poder revisarse.
+      * Privacidad: hay que minimizar los datos recogidos, controlar los permisos y establecer cuánto tiempo se conservan.
+      * Dependencia tecnológica: la aplicación debe ayudar a aprender, no limitarse a proporcionar respuestas.
+      * Costes: el uso de IA puede resultar caro si hay muchos usuarios.
+      * Accesibilidad: debe funcionar en dispositivos modestos y no depender de que todos los estudiantes puedan pagar una suscripción.
+La Agencia Española de Protección de Datos recomienda que los centros evalúen las aplicaciones educativas antes de utilizarlas, especialmente por los datos personales y los posibles perfiles de aprendizaje que pueden generar. Por tanto, deberíais contemplar la autorización del centro y la protección de datos desde el diseño.
+AEPD+1
+9. Cómo adaptaría el proyecto a los criterios de InJUè
+He revisado las bases que has compartido y hay algo que debéis tener muy presente: no se valora únicamente que la aplicación sea original.
+Distribución de los 120 puntos
+Pieza audiovisual
+30 puntos
+Creatividad e innovación
+20 puntos
+Calidad del guion y las 5 W
+20 puntos
+Perspectiva de género
+20 puntos
+Definición de la idea empresarial
+15 puntos
+Sinergias empresariales
+15 puntos
+La pieza audiovisual representa el 25 % de la puntuación total.
+Yo prestaría especial atención a tres aspectos:
+Creatividad e innovación: no os limitéis a decir que utilizáis IA. Explicad cómo el aprendizaje adaptativo, la organización de materiales y la preparación automatizada de repasos resuelven conjuntamente un problema.
+Perspectiva de género: podéis garantizar que la aplicación sea inclusiva, con avatares y personalizaciones sin estereotipos, lenguaje inclusivo, accesibilidad y pruebas con estudiantes de distintos perfiles. También sería interesante comprobar que los resultados de la IA no presentan sesgos.
+Sinergias: intentad conseguir al menos una colaboración real con algún profesor, centro educativo o entidad que pueda ayudaros a validar la propuesta.
+Atención a los ODS
+He detectado una discrepancia importante en los documentos que has pegado.
+La primera plantilla menciona los ODS 4, 6, 7, 11 y 12. Sin embargo, las bases de la convocatoria para la categoría de ESO indican expresamente los ODS 4, 8, 9 y 11.
+Para PiuApunts, yo destacaría:
+      * ODS 4: educación de calidad, inclusiva y equitativa. Es vuestro objetivo principal.
+      * ODS 9: innovación tecnológica aplicada a la educación.
+      * ODS 8: creación futura de puestos de trabajo relacionados con el desarrollo, mantenimiento, diseño y gestión de la plataforma.
+      * ODS 11: acceso inclusivo a recursos educativos y reducción de barreras para los estudiantes.
+Consultad con vuestro profesor cuál es la plantilla definitiva, pero para la memoria de la convocatoria utilizaría los ODS que aparecen en las bases específicas de ESO.
+10. Cómo organizaría las 10 diapositivas
+Esta sería mi estructura definitiva para el PDF de presentación:
+Diapositiva
+	Contenido
+	1
+	Portada: PiuApunts, logo, eslogan y equipo.
+	2
+	El problema: dificultades de organización y estudio. Resultados de las encuestas.
+	3
+	Nuestra solución: descripción de PiuApunts y propuesta de valor.
+	4
+	Who & What: público objetivo y funciones principales.
+	5
+	How: funcionamiento de las bases de datos, IA y aprendizaje adaptativo.
+	6
+	Where & When: dónde se utilizará y calendario de implantación.
+	7
+	Competencia, creatividad e innovación: qué aporta PiuApunts frente a otras aplicaciones.
+	8
+	Modelo empresarial y sinergias: financiación, gastos e instituciones colaboradoras.
+	9
+	Perspectiva de género, accesibilidad, privacidad y riesgos.
+	10
+	Conclusión: indicadores de éxito, equipo y contacto.
+	Para el vídeo de dos minutos, utilizaría una demostración visual de la aplicación como elemento principal. Evitaría que los cuatro integrantes se limiten a leer diapositivas: sería mucho mejor combinar narración, animaciones, capturas del prototipo y una pequeña demostración del funcionamiento.
+Recordad las condiciones de las bases: formato horizontal, resolución mínima Full HD, duración máxima de dos minutos y recursos audiovisuales con derechos de uso adecuados.
+11. Organización del equipo
+Quiero comentar también lo que has escrito sobre la participación de los integrantes.
+Creo que tienes razón en una cosa: un proyecto con tantas partes necesita una organización clara para que nadie termine desarrollando únicamente las ideas de otra persona.
+Propondría repartir las responsabilidades de esta manera:
+Área
+	Responsabilidad
+	Producto e investigación
+	Problemas de los estudiantes, encuestas y definición de funciones.
+	Tecnología
+	Bases de datos, arquitectura y funcionamiento de la aplicación.
+	Inteligencia artificial
+	Generación de materiales y aprendizaje adaptativo.
+	Diseño y empresa
+	Interfaz, identidad visual, marketing, financiación y presentación.
+	Esto no significa que cada persona trabaje aislada. Todos deberían poder proponer ideas, revisar las decisiones y participar en el resultado final.
+En vuestro documento compartido añadiría tres apartados:
+      * Ideas pendientes: propuestas que todavía no se han valorado.
+      * Decisiones tomadas: funciones que el grupo ha aprobado.
+      * Funciones descartadas: propuestas que se han estudiado, pero que no se desarrollarán, explicando por qué.
+Así evitaréis perder ideas y discutir repetidamente sobre las mismas cuestiones.
+Mi conclusión
+Proyecto viable con mejoras
+Creo que tenéis una buena oportunidad con PiuApunts. Especialmente porque el reto de ESO consiste precisamente en encontrar un producto o servicio que los estudiantes echen en falta en su día a día.
+Pero haría un cambio de mentalidad: no intentéis crear una aplicación que haga absolutamente todo lo relacionado con estudiar. Intentad crear la aplicación que mejor ayude a un estudiante a entender, organizar y recordar lo que aprende en clase.
+Mis cinco recomendaciones finales serían:
+      1. Convertir las bases de datos y la organización de apuntes en el núcleo de PiuApunts.
+      2. Hacer que la IA trabaje con materiales educativos concretos y genere recursos verificables.
+      3. Desarrollar un aprendizaje adaptativo que realmente se ajuste a las dificultades de cada alumno.
+      4. Dejar las mascotas, recompensas y misiones como elementos secundarios.
+      5. Demostrar la necesidad del producto mediante encuestas y un prototipo funcional o visual.
+Y hay una idea que me gustaría que utilizarais como lema del proyecto:
+Dr. Lemon Group
+PiuApunts
+Els teus apunts, al teu ritme.
+Una manera més intel·ligent, personalitzada i accessible d'aprendre.
+Mi valoración final: la idea merece seguir desarrollándose. Tiene una finalidad educativa clara, un posible modelo empresarial y un componente tecnológico interesante. Lo que todavía necesita es concreción, diferenciación y pruebas de que funciona.
+La prioridad ahora debería ser definir muy bien las tres funciones principales y preparar un ejemplo real de cómo un estudiante pasaría de tener unos apuntes desordenados a disponer de un plan de estudio personalizado. Ese ejemplo puede convertirse en la mejor demostración de PiuApunts ante el jurado.
+
+
+
+
+Anàlisi de PiuApunts per als premis InJUè
+La meva opinió és que PiuApunts és una idea viable i té potencial per presentar-se als premis, però necessita una cosa important: deixar de semblar una aplicació que vol reunir totes les funcions educatives existents i convertir-se en una solució molt concreta a un problema real dels estudiants.
+De fet, estic bastant d'acord amb el que proposes al missatge per al grup: les bases de dades, els apunts i l'aprenentatge adaptat haurien de ser el centre de l'aplicació. Les mascotes, les missions i les recompenses poden ajudar a motivar, però no haurien de ser el motiu principal pel qual PiuApunts és útil.
+1. És viable?
+Sí, però cal diferenciar dues coses:
+      * Viabilitat com a projecte empresarial: sí. Podeu dissenyar una proposta coherent, explicar com funcionaria, a qui ajudaria i com es podria sostenir econòmicament.
+      * Viabilitat com a aplicació completa: és molt més difícil. Construir una plataforma amb Classroom, intel·ligència artificial, bases de dades, missatgeria, notificacions, mascotes i sistemes de recompenses requereix molt de temps, programació i manteniment.
+No necessiteu construir tota l'aplicació per presentar-la. Necessiteu demostrar que heu identificat una necessitat, que la vostra solució té sentit i que sabeu com començaríeu a desenvolupar-la.
+El principal problema actual és l'abast. Si intenteu fer un Classroom + Duolingo + NotebookLM + Algor Education, podeu acabar amb moltes funcions, però sense cap característica que diferenciï realment PiuApunts.
+2. ¿Qué hace diferente a PiuApunts?
+Aquí está uno de los puntos más importantes: he comparado vuestra propuesta con algunas de las herramientas que mencionáis.
+「Google Classroom」 - iPadアプリ | APPLION
+Google Classroom
+Organización de clases, materiales, tareas, avisos y entregas.
+Classroom Help+1
+PiuApunts no debería intentar reconstruir todo Classroom. Su valor debería estar en lo que sucede después de recibir los apuntes y las tareas: estudiar y aprender.
+Beyond Productivity: The Power of AI as an Accessibility Tool | UC Davis IET
+NotebookLM
+Trabaja con documentos y fuentes para generar materiales de estudio, como cuestionarios y tarjetas de memoria.
+AI Study Tool for Students+1
+PiuApunts tendría que aportar algo más que generar resúmenes: organizar el material de las asignaturas y adaptar el repaso al progreso del estudiante.
+Algor Education :: Behance
+Algor Education
+Convierte materiales en resúmenes, mapas conceptuales, cuestionarios y tarjetas de memoria.
+Guía Algor Education+1
+No podéis presentar esas herramientas como una innovación exclusiva vuestra. La innovación debe estar en cómo las combináis y las adaptáis a las necesidades del alumnado de secundaria en Cataluña.
+Duolingo Acquires NextBeat Gaming Team to Supercharge Music Learning Platform | DUOL Stock News
+Duolingo
+Utiliza experiencia, rachas, misiones y retos para fomentar la constancia.
+Duolingo Blog+1
+Podéis inspiraros en su motivación, pero la gamificación debería ser secundaria.
+Mi propuesta de diferenciación
+Yo definiría PiuApunts con esta idea:
+Una plataforma de estudio adaptada al sistema educativo de Cataluña que conecta los materiales de clase con un sistema de aprendizaje personalizado.
+La diferencia estaría en cuatro aspectos:
+      1. Centralización: todos los apuntes, documentos, actividades y recursos de cada asignatura estarían organizados en un mismo lugar.
+      2. Inteligencia artificial contextualizada: la IA trabajaría principalmente con los materiales de clase, en lugar de dar respuestas genéricas sin conocer qué se ha explicado.
+      3. Aprendizaje adaptativo: la aplicación detectaría qué conceptos domina el estudiante y cuáles necesita repasar.
+      4. Continuidad: PiuApunts ayudaría a organizar el estudio durante todo el trimestre, no solamente cuando se acerca un examen.
+No competiría por tener más funciones que las demás aplicaciones. Competiría por ofrecer una experiencia de estudio más coherente y adaptada al alumnado al que se dirige.
+3. Cómo organizaría las funciones de PiuApunts
+Mi recomendación es dividirlas en tres sistemas principales y uno complementario.
+1. Sistema de apuntes y bases de datos
+Prioridad máxima
+Modern Education Mobile App. by M Rabbi Rezwan🔥 for Nodus Labs - Product on Dribbble
+dribbble.com
+Este sería el núcleo de PiuApunts.
+      * Organización por centro, curso, asignatura, tema y unidad.
+      * Apuntes compartidos entre profesores y estudiantes.
+      * Almacenamiento de documentos PDF, imágenes y textos.
+      * Clasificación de materiales por fecha y tema.
+      * Posibilidad de guardar apuntes personales.
+      * Sistema de permisos para decidir quién puede consultar, editar o compartir cada recurso.
+Lo interesante: cuando un profesor comparte un tema, los alumnos pueden encontrar todos los recursos relacionados en un solo sitio, sin tener que buscar entre conversaciones, archivos y plataformas diferentes.
+2. Inteligencia artificial educativa
+Prioridad máxima
+AI Study Helpers : Explain AI
+trendhunter.com
+La IA aprovecharía los materiales guardados en la base de datos.
+      * Crear resúmenes de distintos niveles de profundidad.
+      * Convertir apuntes en esquemas.
+      * Generar mapas conceptuales.
+      * Crear tarjetas de memoria.
+      * Preparar simulacros de examen.
+      * Explicar conceptos paso a paso.
+      * Responder preguntas indicando de qué documento o apartado procede la información.
+Una función especialmente interesante sería que el alumno pudiera elegir cómo necesita estudiar: explicación sencilla, explicación detallada, esquema o preguntas de práctica.
+Importante: la IA debe reconocer cuándo no encuentra información suficiente y evitar inventarse contenido. Los materiales generados deberían poder revisarse por el profesor.
+3. Aprendizaje adaptativo
+Prioridad máxima
+EduMind AI - Personalized Learning Platform
+edumindai.com
+Este podría ser vuestro factor diferenciador más interesante.
+La aplicación registraría el progreso de cada alumno y utilizaría los resultados para adaptar las siguientes actividades.
+Por ejemplo:
+      * El estudiante realiza un cuestionario de 15 preguntas.
+      * PiuApunts identifica los conceptos que le han resultado más difíciles.
+      * Le propone ejercicios específicos sobre esos conceptos.
+      * Programa repasos posteriores.
+      * Cuando se acerca un examen, prepara un plan de estudio según el tiempo disponible y los conocimientos que necesita reforzar.
+Así, dos estudiantes que utilizan los mismos apuntes podrían recibir planes de estudio diferentes.
+La aplicación no debería limitarse a decir qué nota has obtenido, sino ayudarte a descubrir qué necesitas aprender a continuación.
+4. Motivación y organización
+Complementario
+毎日の学習を楽しく管理🐣webアプリ「ぴよこちぇっく」をつくりました！｜なこ＠中受2028年組│自分のペースで歩く中学受験
+note.com
+Aquí entraría el sistema que habíais pensado inicialmente.
+      * Mascota personalizable.
+      * Misiones diarias y semanales.
+      * Recompensas por constancia.
+      * Retos cooperativos entre compañeros.
+      * Calendario de exámenes y entregas.
+      * Notificaciones personalizables.
+      * Mensajes motivadores.
+Evitaría recompensar exclusivamente las notas altas. Es mejor reconocer la constancia, la mejora personal, la colaboración y el esfuerzo. Así no se perjudica a quienes tienen más dificultades para estudiar.
+La mascota del pollito con el sombrero de libro puede funcionar perfectamente como identidad visual, pero no debería ocupar el protagonismo de la experiencia educativa.
+Una función que añadiría: el planificador inteligente
+Creo que merece especial atención.
+Imaginemos que un estudiante tiene un examen de historia dentro de siete días. PiuApunts conoce los temas que entran porque están organizados en la asignatura.
+La aplicación podría:
+      * Consultar qué temas debe estudiar.
+      * Evaluar qué conocimientos tiene ya.
+      * Distribuir los repasos durante los días disponibles.
+      * Preparar cuestionarios según sus dificultades.
+      * Recordarle cuándo debería continuar estudiando.
+Esto conecta vuestras tres funciones principales: base de datos, IA y aprendizaje adaptativo.
+4. Cómo explicaría la aplicación
+Vuestra descripción original tiene buenas intenciones, pero mezcla demasiadas funciones y no termina de explicar cuál es el problema que solucionáis.
+Yo la reescribiría así:
+PiuApunts: una nueva forma de estudiar
+PiuApunts es una plataforma educativa diseñada para facilitar el aprendizaje y la organización académica de los estudiantes de secundaria en Cataluña.
+Actualmente, los estudiantes utilizan diferentes herramientas para consultar apuntes, organizar tareas, preparar exámenes y resolver dudas. Además, muchas herramientas de inteligencia artificial ofrecen respuestas genéricas que no siempre se ajustan a los contenidos explicados en clase.
+Por este motivo, proponemos crear una aplicación que centralice los recursos educativos y los conecte con un sistema de inteligencia artificial y aprendizaje personalizado.
+La plataforma permitirá que profesores y estudiantes organicen y compartan apuntes, documentos y actividades por asignaturas y unidades didácticas. A partir de estos materiales, la inteligencia artificial podrá generar resúmenes, esquemas, mapas conceptuales, tarjetas de memoria y cuestionarios adaptados a diferentes niveles de dificultad.
+Una de sus principales características será el aprendizaje adaptativo. PiuApunts analizará los resultados de las actividades para identificar los contenidos que cada estudiante necesita reforzar y recomendará ejercicios y repasos personalizados. También podrá ayudar a planificar el estudio antes de los exámenes.
+Además, incorporará herramientas de organización, recordatorios y elementos de gamificación, como misiones y recompensas, para fomentar hábitos de estudio constantes y una mayor motivación.
+Nuestro objetivo es ofrecer un entorno educativo centralizado, accesible y adaptado a las necesidades reales del alumnado, donde la tecnología y la inteligencia artificial complementen el trabajo de profesores y estudiantes, sin sustituir el aprendizaje ni la enseñanza tradicional.
+Esta descripción ya presenta una identidad más clara: no es una aplicación para jugar mientras estudias, sino una aplicación para estudiar mejor que también incorpora elementos motivadores.
+5. Cómo funcionaría técnicamente
+Como has mencionado que quieres priorizar las bases de datos, creo que deberíais explicar esta parte especialmente bien. No basta con decir que habrá una base de datos: hay que explicar qué información guardará y cómo se utilizará.
+Una estructura inicial podría ser:
+Base de datos
+	Información que almacena
+	Usuarios
+	Alumnos, profesores y administradores, con sus permisos.
+	Cursos y grupos
+	Centro, curso académico y grupo.
+	Asignaturas
+	Materias y profesores correspondientes.
+	Temas
+	Unidades didácticas y contenidos.
+	Apuntes
+	Documentos, archivos, resúmenes y autores.
+	Actividades
+	Preguntas, cuestionarios y ejercicios.
+	Resultados
+	Respuestas, aciertos y errores por concepto.
+	Progreso
+	Conocimientos adquiridos y contenidos por reforzar.
+	Planificador
+	Exámenes, fechas y próximos repasos.
+	No es necesario tener todas estas bases de datos desarrolladas para el concurso, pero sí demostrar que habéis pensado cómo organizar la información.
+Ejemplo de funcionamiento
+Proceso de aprendizaje de PiuApunts
+      1. El profesor o alumno añade apuntes.
+Se guardan en la asignatura y unidad correspondiente.
+      2. La IA analiza los materiales.
+Identifica los conceptos y prepara recursos de estudio.
+      3. El alumno practica.
+Realiza un cuestionario o estudia con tarjetas de memoria.
+      4. Se actualiza su progreso.
+Se registran los resultados asociados a cada concepto.
+      5. Se adapta el siguiente estudio.
+La aplicación recomienda qué repasar y cuándo hacerlo.
+Una cosa importante: el historial de resultados debe estar asociado a cada alumno y protegido. No debería ser público ni convertirse en una clasificación de quién tiene peores notas.
+6. Cómo haría viable el proyecto empresarial
+Para los premios no basta con explicar cómo se programa la aplicación. Las bases también piden una estrategia de marketing, producción y financiación, además de ventajas competitivas y riesgos.
+Yo plantearía lo siguiente:
+Área
+	Propuesta
+	Clientes principales
+	Institutos y centros educativos de secundaria.
+	Usuarios
+	Estudiantes y profesores.
+	Marketing
+	Encuestas, demostraciones, colaboración con institutos y difusión entre estudiantes.
+	Producción
+	Desarrollo de una aplicación web adaptable a móviles y ordenadores.
+	Financiación
+	Modelo freemium y licencias para centros educativos.
+	Ingresos
+	Suscripciones institucionales y posibles servicios educativos adicionales.
+	Ventaja competitiva
+	Integración de materiales de clase, IA contextualizada y aprendizaje adaptativo.
+	¿Cómo conseguiría dinero?
+Mi propuesta sería un modelo B2B2C:
+         * Los estudiantes podrían acceder gratuitamente a las funciones esenciales.
+         * Los centros educativos podrían contratar una licencia para utilizar herramientas avanzadas de gestión y seguimiento.
+         * Se podrían buscar subvenciones y colaboraciones con entidades educativas.
+No dependería de vender datos personales ni de introducir publicidad invasiva.
+También hay que explicar los gastos: alojamiento de servidores, utilización de modelos de IA, mantenimiento, desarrollo, seguridad y asistencia técnica.
+No inventaría todavía precios ni beneficios económicos. Primero habría que calcular cuánto costaría mantener el servicio y cuántos centros estarían dispuestos a utilizarlo.
+¿Con quién podríais colaborar?
+Aquí tenéis una oportunidad importante para conseguir puntos:
+         * Universitat Rovira i Virgili: asesoramiento tecnológico y empresarial.
+         * Institut Salvador Vilaseca: primer centro para probar el prototipo.
+         * Otros institutos de Reus y alrededores: encuestas y pruebas con estudiantes y profesores.
+         * Entidades educativas y bibliotecas: difusión y acceso a recursos educativos.
+         * Ajuntament de Reus: posibles vías de colaboración relacionadas con educación y juventud.
+No presentéis estas colaboraciones como acuerdos existentes: son posibles alianzas que podéis intentar establecer.
+7. Qué mejoraría de vuestra investigación
+Me parece muy buena idea que hayáis preparado un documento compartido para reunir propuestas. Pero cambiaría ligeramente la manera de trabajar.
+Primero: validar que existe el problema
+No deis por hecho que todos los estudiantes necesitan una aplicación como esta.
+El formulario que habéis creado debería servir para descubrir qué necesitan realmente.
+Yo utilizaría preguntas como estas:
+         1. ¿Qué es lo que más dificultades te presenta a la hora de estudiar?
+         2. ¿Dónde guardas actualmente tus apuntes y materiales?
+         3. ¿Te resulta difícil organizar los contenidos de distintas asignaturas?
+         4. ¿Qué herramientas de inteligencia artificial utilizas para estudiar?
+         5. ¿Qué es lo que más echas en falta en esas herramientas?
+         6. ¿Te gustaría que una aplicación pudiera generar cuestionarios y esquemas a partir de tus propios apuntes?
+         7. ¿Te sería útil que la aplicación identificara tus dificultades y preparara repasos personalizados?
+         8. ¿Qué funciones considerarías imprescindibles?
+         9. ¿Qué te preocuparía de utilizar una aplicación educativa con IA?
+         10. ¿Participarías en una prueba de una primera versión?
+Haría también una encuesta específica para profesores, porque sus necesidades pueden ser diferentes.
+Intentad que las encuestas sean anónimas y voluntarias, y no pidáis información personal que no necesitéis.
+Un dato importante para el concurso: los resultados de las encuestas os permitirán justificar que PiuApunts responde a una necesidad real. No os limitéis a decir que a vuestros compañeros les gustaría utilizarla: mostrad qué problemas habéis detectado y qué porcentaje de participantes los comparte.
+Segundo: separar las funciones por prioridades
+Función
+	Prioridad
+	Base de datos de asignaturas y apuntes
+	Imprescindible
+	Generación de materiales mediante IA
+	Imprescindible
+	Cuestionarios y seguimiento del progreso
+	Imprescindible
+	Planes de estudio adaptativos
+	Imprescindible
+	Calendario y recordatorios
+	Alta
+	Gestión de profesores y grupos
+	Alta
+	Apuntes compartidos
+	Alta
+	Mascotas virtuales
+	Baja
+	Personalización de mascotas
+	Baja
+	Clasificaciones y recompensas
+	Baja
+	Esto no significa eliminar las mascotas. Significa que no deberíais dedicar la mayor parte del tiempo a ellas mientras las funciones educativas todavía no están definidas.
+Tercero: crear un prototipo pequeño
+No intentaría desarrollar toda la aplicación antes de presentar el proyecto.
+Haría una demostración que mostrase un caso completo:
+         1. Un alumno entra en PiuApunts.
+         2. Accede a una asignatura.
+         3. Consulta los apuntes de un tema.
+         4. Genera un resumen y un cuestionario.
+         5. Resuelve las preguntas.
+         6. La aplicación identifica sus dificultades y propone un repaso.
+Con una demostración visual de este proceso ya podríais transmitir muy bien vuestra idea.
+8. Puntos fuertes y puntos débiles de PiuApunts
+Esta es la valoración que pondría en vuestro documento compartido:
+Puntos fuertes
+	Puntos débiles actuales
+	Responde a una necesidad educativa real.
+	Tiene demasiadas funciones propuestas.
+	Puede ayudar a organizar el estudio.
+	Todavía no tiene un elemento diferenciador suficientemente definido.
+	Combina IA y materiales educativos.
+	Puede ser difícil desarrollar y mantener todas las herramientas.
+	Tiene potencial para adaptarse a diferentes asignaturas.
+	No habéis demostrado todavía que los estudiantes necesiten todas esas funciones.
+	Puede incorporar a profesores y alumnos.
+	Necesita resolver la privacidad y la seguridad de los datos.
+	Puede convertirse en un servicio empresarial.
+	Todavía falta concretar los costes y los ingresos.
+	Riesgos que deberíais mencionar
+Especialmente por tratarse de una aplicación dirigida a menores:
+         * Errores de IA: los materiales deben indicar sus fuentes y poder revisarse.
+         * Privacidad: hay que minimizar los datos recogidos, controlar los permisos y establecer cuánto tiempo se conservan.
+         * Dependencia tecnológica: la aplicación debe ayudar a aprender, no limitarse a proporcionar respuestas.
+         * Costes: el uso de IA puede resultar caro si hay muchos usuarios.
+         * Accesibilidad: debe funcionar en dispositivos modestos y no depender de que todos los estudiantes puedan pagar una suscripción.
+La Agencia Española de Protección de Datos recomienda que los centros evalúen las aplicaciones educativas antes de utilizarlas, especialmente por los datos personales y los posibles perfiles de aprendizaje que pueden generar. Por tanto, deberíais contemplar la autorización del centro y la protección de datos desde el diseño.
+AEPD+1
+9. Cómo adaptaría el proyecto a los criterios de InJUè
+He revisado las bases que has compartido y hay algo que debéis tener muy presente: no se valora únicamente que la aplicación sea original.
+Distribución de los 120 puntos
+Pieza audiovisual
+30 puntos
+Creatividad e innovación
+20 puntos
+Calidad del guion y las 5 W
+20 puntos
+Perspectiva de género
+20 puntos
+Definición de la idea empresarial
+15 puntos
+Sinergias empresariales
+15 puntos
+La pieza audiovisual representa el 25 % de la puntuación total.
+Yo prestaría especial atención a tres aspectos:
+Creatividad e innovación: no os limitéis a decir que utilizáis IA. Explicad cómo el aprendizaje adaptativo, la organización de materiales y la preparación automatizada de repasos resuelven conjuntamente un problema.
+Perspectiva de género: podéis garantizar que la aplicación sea inclusiva, con avatares y personalizaciones sin estereotipos, lenguaje inclusivo, accesibilidad y pruebas con estudiantes de distintos perfiles. También sería interesante comprobar que los resultados de la IA no presentan sesgos.
+Sinergias: intentad conseguir al menos una colaboración real con algún profesor, centro educativo o entidad que pueda ayudaros a validar la propuesta.
+Atención a los ODS
+He detectado una discrepancia importante en los documentos que has pegado.
+La primera plantilla menciona los ODS 4, 6, 7, 11 y 12. Sin embargo, las bases de la convocatoria para la categoría de ESO indican expresamente los ODS 4, 8, 9 y 11.
+Para PiuApunts, yo destacaría:
+         * ODS 4: educación de calidad, inclusiva y equitativa. Es vuestro objetivo principal.
+         * ODS 9: innovación tecnológica aplicada a la educación.
+         * ODS 8: creación futura de puestos de trabajo relacionados con el desarrollo, mantenimiento, diseño y gestión de la plataforma.
+         * ODS 11: acceso inclusivo a recursos educativos y reducción de barreras para los estudiantes.
+Consultad con vuestro profesor cuál es la plantilla definitiva, pero para la memoria de la convocatoria utilizaría los ODS que aparecen en las bases específicas de ESO.
+10. Cómo organizaría las 10 diapositivas
+Esta sería mi estructura definitiva para el PDF de presentación:
+Diapositiva
+	Contenido
+	1
+	Portada: PiuApunts, logo, eslogan y equipo.
+	2
+	El problema: dificultades de organización y estudio. Resultados de las encuestas.
+	3
+	Nuestra solución: descripción de PiuApunts y propuesta de valor.
+	4
+	Who & What: público objetivo y funciones principales.
+	5
+	How: funcionamiento de las bases de datos, IA y aprendizaje adaptativo.
+	6
+	Where & When: dónde se utilizará y calendario de implantación.
+	7
+	Competencia, creatividad e innovación: qué aporta PiuApunts frente a otras aplicaciones.
+	8
+	Modelo empresarial y sinergias: financiación, gastos e instituciones colaboradoras.
+	9
+	Perspectiva de género, accesibilidad, privacidad y riesgos.
+	10
+	Conclusión: indicadores de éxito, equipo y contacto.
+	Para el vídeo de dos minutos, utilizaría una demostración visual de la aplicación como elemento principal. Evitaría que los cuatro integrantes se limiten a leer diapositivas: sería mucho mejor combinar narración, animaciones, capturas del prototipo y una pequeña demostración del funcionamiento.
+Recordad las condiciones de las bases: formato horizontal, resolución mínima Full HD, duración máxima de dos minutos y recursos audiovisuales con derechos de uso adecuados.
+11. Organización del equipo
+Quiero comentar también lo que has escrito sobre la participación de los integrantes.
+Creo que tienes razón en una cosa: un proyecto con tantas partes necesita una organización clara para que nadie termine desarrollando únicamente las ideas de otra persona.
+Propondría repartir las responsabilidades de esta manera:
+Área
+	Responsabilidad
+	Producto e investigación
+	Problemas de los estudiantes, encuestas y definición de funciones.
+	Tecnología
+	Bases de datos, arquitectura y funcionamiento de la aplicación.
+	Inteligencia artificial
+	Generación de materiales y aprendizaje adaptativo.
+	Diseño y empresa
+	Interfaz, identidad visual, marketing, financiación y presentación.
+	Esto no significa que cada persona trabaje aislada. Todos deberían poder proponer ideas, revisar las decisiones y participar en el resultado final.
+En vuestro documento compartido añadiría tres apartados:
+         * Ideas pendientes: propuestas que todavía no se han valorado.
+         * Decisiones tomadas: funciones que el grupo ha aprobado.
+         * Funciones descartadas: propuestas que se han estudiado, pero que no se desarrollarán, explicando por qué.
+Así evitaréis perder ideas y discutir repetidamente sobre las mismas cuestiones.
+Mi conclusión
+Proyecto viable con mejoras
+Creo que tenéis una buena oportunidad con PiuApunts. Especialmente porque el reto de ESO consiste precisamente en encontrar un producto o servicio que los estudiantes echen en falta en su día a día.
+Pero haría un cambio de mentalidad: no intentéis crear una aplicación que haga absolutamente todo lo relacionado con estudiar. Intentad crear la aplicación que mejor ayude a un estudiante a entender, organizar y recordar lo que aprende en clase.
+Mis cinco recomendaciones finales serían:
+         1. Convertir las bases de datos y la organización de apuntes en el núcleo de PiuApunts.
+         2. Hacer que la IA trabaje con materiales educativos concretos y genere recursos verificables.
+         3. Desarrollar un aprendizaje adaptativo que realmente se ajuste a las dificultades de cada alumno.
+         4. Dejar las mascotas, recompensas y misiones como elementos secundarios.
+         5. Demostrar la necesidad del producto mediante encuestas y un prototipo funcional o visual.
+Y hay una idea que me gustaría que utilizarais como lema del proyecto:
+Dr. Lemon Group
+PiuApunts
+Els teus apunts, al teu ritme.
+Una manera més intel·ligent, personalitzada i accessible d'aprendre.
+Mi valoración final: la idea merece seguir desarrollándose. Tiene una finalidad educativa clara, un posible modelo empresarial y un componente tecnológico interesante. Lo que todavía necesita es concreción, diferenciación y pruebas de que funciona.
+La prioridad ahora debería ser definir muy bien las tres funciones principales y preparar un ejemplo real de cómo un estudiante pasaría de tener unos apuntes desordenados a disponer de un plan de estudio personalizado. Ese ejemplo puede convertirse en la mejor demostración de PiuApunts ante el jurado.
+
+
+
+
+
+
+
+
+
+
+Descripció Original Modificada:
+Anem a crear una aplicació per facilitar l'estudi a Catalunya. L'idea principal es fer que l'Estudi amb eines d'IA estigui més centralitzat en els estudis de Catalunya i en les necessitats dels estudiants. Perquè hi ha molts estudiants que els dificulta massa estudiar per diferents raons, per aquest motiu hem creat un aplicació on els professors podran manar avisos, tasques etc, podria fer el que fa "Classroom" però millor. L'aplicació tindria l'opció de tenir mascotes  poden posar reptes acadèmics, setmanals o mensuals etc entre amics i ginys perquè tots els dies puguis aprendre una cosa nova. I entre més notes bones tinguin tots els estudiants sortiran guanyant diferents premis. L'aplicació tindria sistemes semblants als de "Duolingo" per a motivar a l'estudiant a entendre els continguts i estudiar cada dia una mica, ja que l'aprenentatge constant és millor que estudiar el dia abans. Aprendries cada día detalls que se t'hagin passat a classe de manera divertida i intuitiva i rebries avisos si tens l'app descarregada al movil sobre les tasques, a més podries personalitzar les notificacions i compartir els teus resultats si vols.
+
+
+Per aquesta raó hem creat un formulari per a poder tenir en compte el que pensen els altres estudiants de l'aplicació i si els agradaria que existís, també volem conéixer una mica els vostres hàbits d'estudi i com utilitzeu l'IA en tot plegat. Ens ajudaries molt fent el formulari. 
+
+
+Respostes formulari
+Si
+Probablement
+No ho sé
+Probablement No
+No
+
+
+
+
+Sempre
+Quasi sempre
+A vegades
+Quasi mai
+Mai
+
+
+PIUAPUNTS
+Guió del vídeo de presentació empresarial – Premis inJUè
+Durada prevista: 1:57 minuts
+Format: Horitzontal, 1920 × 1080 (Full HD)
+Estil: Anunci publicitari + presentació empresarial.
+Actors: Reinaldo, Eric, Maria Andrea i Alitson.
+Concepte del vídeo: Mostrar primer les dificultats habituals dels estudiants per organitzar-se i estudiar. Després, presentar PiuApunts com una proposta que vol solucionar aquests problemes, mitjançant una aplicació que centralitza les eines d'estudi, la intel·ligència artificial i la gamificació.
+________________
+
+
+PART 1. ANUNCI PUBLICITARI DE PIUAPUNTS
+00:00 – 00:48
+Objectiu: Captar l'atenció de l'espectador, mostrar un problema amb el qual es puguin identificar molts estudiants i presentar PiuApunts com una possible solució.
+ESCENA 1. LES NOTES DELS EXÀMENS
+Temps: 00:00 – 00:07
+Espai: Una taula, una aula buida o un banc de l'institut.
+Actors: Maria Andrea, Eric i Alitson.
+Què passa?
+Comença el vídeo amb una pantalla negra i el so de tres notificacions de mòbil gairebé simultànies.
+Es mostren plans curts dels tres estudiants consultant les notes dels seus exàmens.
+Apareixen resultats diferents, però cap dels tres està satisfet. Per exemple, poden aparèixer unes qualificacions fictícies com un 4,5, un 5 i un 5,5.
+Expressions i emocions:
+         * Maria Andrea: sorpresa i decepció.
+         * Eric: mira la pantalla, sospira i es passa la mà pel front.
+         * Alitson: es queda mirant el mòbil amb cara de no creure-s'ho.
+Diàlegs:
+Maria Andrea: «Un quatre i mig...?»
+Eric: «Jo pensava que m'havia anat molt millor...»
+Alitson: «No pot ser, si ahir vaig estar estudiant tota la tarda!»
+Edició:
+Utilitzeu plans molt curts dels mòbils, les cares i les notes. Podeu afegir un petit efecte de vibració o de zoom quan aparegui cada qualificació.
+La música hauria de començar amb un ambient de tensió lleu o sorpresa, sense ser excessivament dramàtica.
+Nota sobreimpresa discreta: «Recreació fictícia de la situació inicial».
+________________
+
+
+ESCENA 2. EL DESASTRE D'ESTUDIAR A ÚLTIMA HORA
+Temps: 00:07 – 00:21
+Espai: Una habitació amb una taula d'estudi.
+Actors: Maria Andrea, Eric i Alitson.
+Què passa?
+Es mostra una recreació de la nit anterior als exàmens. Els tres estudiants estan intentant estudiar, però cadascun té un problema diferent.
+Feu una successió de plans ràpids, com si fossin records que apareixen a la ment dels personatges.
+Situació 1 – Els apunts desorganitzats.
+Maria Andrea està envoltada de llibretes, papers i documents.
+Busca desesperadament un document concret.
+Maria Andrea: «On he guardat els apunts de matemàtiques? Estaven aquí o al Núvol?»
+Mostreu papers desordenats, una llibreta oberta i el mòbil consultant diferents carpetes.
+Situació 2 – Les tasques oblidades.
+Eric està davant de l'ordinador consultant les activitats.
+Eric: «Espera... Tenia un treball per entregar avui?»
+Mostreu la agenda desordenada.
+Situació 3 – La intel·ligència artificial no ajuda prou.
+Alitson està consultant una eina d'IA des del mòbil o l'ordinador.
+Alitson: «Però això què té a veure amb el que hem fet a classe?»
+A la pantalla es mostra una resposta massa extensa, amb terminologia complicada i continguts que no corresponen al tema.
+Alitson: «I ni tan sols posa exemples que entengui!»
+Expressions i emocions:
+Els tres han de transmetre cansament, estrès i frustració. No cal exagerar-ho gaire: l'humor vindrà de reconèixer situacions que realment passen als estudiants.
+Edició:
+Aquesta és la part més ràpida del vídeo. Utilitzeu talls de 1–2 segons, petits zooms i sons de notificacions, tecles i papers.
+Podeu mostrar durant un instant la pantalla de l'ordinador amb molts documents oberts o diverses pestanyes.
+La música pot augmentar lleugerament el ritme per donar sensació de caos.
+________________
+
+
+ESCENA 3. L'APARICIÓ DE PIUAPUNTS
+Temps: 00:21 – 00:26
+Espai: La mateixa habitació o un espai comú.
+Actor principal: Reinaldo.
+Què passa?
+Els tres estudiants continuen estudiant després de veure les notes per a un altre examen que tenen i estan força frustrats.
+De sobte, apareix Reinaldo caminant tranquil·lament, amb el mòbil a la mà i una actitud segura.
+Ha de contrastar amb els altres tres. Ell està tranquil, ben organitzat i transmet confiança.
+Es para al costat de la taula, ensenya el mòbil i diu:
+Reinaldo: «Encara no coneixeu PiuApunts?»
+Els altres tres aixequen el cap i el miren amb curiositat.
+Eric: «Què és això?»
+Reinaldo: «Deixa'm ensenyar-vos-ho.»
+Expressions:
+Reinaldo ha de transmetre seguretat, però sense semblar arrogant. Els altres tres passen de la frustració a la curiositat.
+Edició:
+Quan Reinaldo digui «PiuApunts», feu un canvi de música: deixeu enrere el so de tensió i introduïu una música més alegre i moderna.
+Acompanyeu l'aparició del mòbil amb un petit zoom.
+________________
+
+
+ESCENA 4. PRESENTACIÓ DE L'APLICACIÓ
+Temps: 00:26 – 00:40
+Espai: La mateixa taula.
+Actors: Els quatre.
+Què passa?
+Reinaldo comença a ensenyar PiuApunts als altres tres.
+Durant aquesta part, la pantalla s'ha de dividir en dues:
+         * A l'esquerra o en una finestra principal es veuen els estudiants mirant el mòbil.
+         * A la dreta es mostra una gravació de pantalla de l'aplicació.
+Les gravacions han de correspondre exactament amb allò que Reinaldo explica.
+Diàlegs:
+Reinaldo: «Amb PiuApunts tens totes les assignatures, els apunts, les tasques i el calendari en un mateix lloc.»
+Què mostrar al mòbil:
+         * Pantalla d'inici.
+         * Assignatures.
+         * Calendari.
+         * Tasques pendents.
+         * Documents organitzats.
+Reinaldo: «I pots utilitzar la intel·ligència artificial per transformar els teus apunts en resums, esquemes i tests adaptats al teu temari.»
+Què mostrar al mòbil:
+         * Apartat d'Estudi IA.
+         * Selecció d'una assignatura.
+         * Un resum generat.
+         * Un qüestionari interactiu.
+         * Una pregunta amb les diferents respostes.
+Reinaldo: «També tens reptes diaris, punts i recompenses per mantenir la constància.»
+Què mostrar al mòbil:
+         * Mascota del pollet.
+         * Reptes diaris.
+         * Punts.
+         * Assoliments.
+Maria Andrea: «Ostres, està tot junt!»
+Alitson: «Això ens hauria anat molt bé ahir!»
+Eric: «I també es podrà consultar des de l'ordinador?»
+Reinaldo: «Sí, ho podràs tenir a l’institut fins i tot!»
+Edició:
+No mostreu pantalles massa temps. Cada funció hauria de tenir una demostració visual de dos o tres segons.
+Les pantalles del mòbil han d'estar preparades prèviament, amb informació coherent i sense textos de prova.
+________________
+
+
+ESCENA 5. EL CANVI
+Temps: 00:40 – 00:48
+Espai: Taula d'estudi o aula.
+Actors: Maria Andrea, Eric i Alitson.
+Què passa?
+Petita seqüència que representa com els estudiants utilitzen PiuApunts durant diversos dies.
+Mostreu:
+         * Maria Andrea consultant un resum.
+         * Eric completant un qüestionari.
+         * Alitson organitzant els seus apunts.
+         * Els tres completant reptes i obtenint punts.
+Després, apareix una petita escena dels estudiants consultant els resultats d'uns nous exàmens, amb expressions de satisfacció.
+Maria Andrea: «Aquest cop sí que ho portava tot més controlat!»
+Eric: «He pogut repassar els temes que em costaven més.»
+Alitson: «I he deixat d'estudiar-ho tot a última hora!»
+Edició:
+Feu servir un muntatge ràpid amb transicions de pas del temps: un canvi de llum, un calendari que avança o diverses dates que apareixen.
+Si mostreu qualificacions, han de ser clarament fictícies i identificades com a exemple, no com a resultats reals d'usuaris.
+Text breu sobreimprès: «Exemple fictici de l'experiència que volem aconseguir».
+Transició a la segona part:
+La imatge es congela durant un instant.
+Apareix el logotip de PiuApunts i, a continuació:
+«Però PiuApunts és molt més que una aplicació. És un projecte empresarial.»
+La música canvia a un estil més professional i tranquil.
+________________
+
+
+PART 2. PRESENTACIÓ DEL PROJECTE EMPRESARIAL
+00:48 – 01:57
+Objectiu: Explicar de manera clara què és PiuApunts, quina necessitat resol, com funcionarà, quins avantatges ofereix i com es podria convertir en una activitat empresarial.
+En aquesta part, els quatre membres parlaran directament a càmera, combinant plans individuals amb imatges de l'aplicació i recursos visuals.
+ESCENA 6. LA IDEA I EL PROBLEMA
+Temps: 00:48 – 01:04
+Actor: Reinaldo.
+Espai: Aula o passadís de l'institut.
+Posada en escena:
+Reinaldo està dret, mirant directament a la càmera. Al principi es pot veure el logotip de PiuApunts en una cantonada.
+Ha de transmetre seguretat i explicar el problema sense llegir mecànicament.
+Diàleg:
+«Som un equip de quatre estudiants i hem detectat una necessitat que coneixem de primera mà: sovint hem d'utilitzar diferents plataformes per organitzar-nos, trobar apunts i preparar els exàmens. Per això proposem PiuApunts, una plataforma pensada especialment per als estudiants de secundària.»
+Què mostrar mentre parla:
+         * Una imatge amb diverses aplicacions i documents separats.
+         * El logotip de PiuApunts.
+         * Una pantalla amb la secció d'assignatures.
+________________
+
+
+ESCENA 7. EL PRODUCTE I EL SEU FUNCIONAMENT
+Temps: 01:04 – 01:19
+Actora: Maria Andrea.
+Espai: Aula, biblioteca o davant d'un ordinador.
+Posada en escena:
+Maria Andrea pot estar asseguda davant d'un ordinador o sostenint el mòbil, ensenyant algunes pantalles.
+El seu discurs ha de ser natural i explicatiu.
+Diàleg:
+«PiuApunts centralitzaria les assignatures, els apunts, les tasques i el calendari. També permetria als professors compartir materials i avisos, facilitant l'organització de les classes i l'accés a la informació.»
+Què mostrar mentre parla:
+         * Assignatures.
+         * Apartat de tasques.
+         * Calendari.
+         * Exemple de materials compartits.
+         * Perfil d'estudiant i professor.
+________________
+
+
+ESCENA 8. LA INNOVACIÓ I EL FACTOR WOW
+Temps: 01:19 – 01:34
+Actor: Eric.
+Espai: Biblioteca, aula d'informàtica o taula d'estudi.
+Posada en escena:
+Eric comença mirant la càmera i després pot mostrar el mòbil o l'ordinador.
+Diàleg:
+«El nostre diferencial és connectar la intel·ligència artificial amb els materials reals de cada alumne. Així podrà generar resums, esquemes i tests, detectar què necessita repassar i mantenir la motivació amb reptes, mascotes i recompenses.»
+Què mostrar mentre parla:
+         * Un document d'apunts.
+         * Un resum generat.
+         * Un test.
+         * Una pantalla de resultats.
+         * El pollet amb les seves animacions.
+         * Recompenses i reptes.
+Text breu sobreimprès:
+«Organització + IA educativa + gamificació».
+________________
+
+
+ESCENA 9. DESENVOLUPAMENT I VIABILITAT
+Temps: 01:34 – 01:48
+Actor: Alitson.
+Espai: Aula o espai tranquil de l'institut.
+Posada en escena:
+Alitson explica el projecte de manera seriosa però propera.
+Diàleg:
+«Començaríem amb un prototip i una prova pilot amb estudiants i professors. El model de negoci seria freemium, amb funcions bàsiques gratuïtes i serveis avançats opcionals. També buscaríem col·laboracions tecnològiques i controlaríem els costos, la privacitat i la qualitat de la intel·ligència artificial.»
+Què mostrar mentre parla:
+         * Una imatge del prototip.
+         * Un petit esquema de les fases de desenvolupament.
+         * Model gratuït i premium.
+         * Possibles col·laboradors, com Start.cat, indicats com a contactes potencials i no com a acords tancats.
+________________
+
+
+ESCENA 10. OBJECTIUS I CONCLUSIÓ
+Temps: 01:48 – 01:57
+Actors: Els quatre.
+Espai: Els quatre junts davant d'un fons net de l'institut o una sala.
+Què passa?
+Es mostra primer una imatge dels quatre integrants i després apareix el logotip de PiuApunts.
+Diàleg final:
+Reinaldo: «Volem contribuir a l'ODS 4, educació de qualitat, i a l'ODS 9, innovació.»
+Maria Andrea: «I fer que estudiar sigui més accessible i inclusiu.»
+Eric: «Perquè aprendre no hauria de ser només preparar-se per a un examen.»
+Alitson: «Sinó avançar cada dia.»
+Els quatre junts:
+«PiuApunts: Estudia avança i guanya en un Piu!»
+Pantalla final:
+Logotip de PiuApunts.
+«Una nova manera d'aprendre.»
+«Projecte empresarial en desenvolupament – Premis inJUè.»
+Fi del vídeo.
+
+
+
+
+
+
+Prompts Google AI studio & Flutterflow.
+Prompt 1:
+Prompt flutterflow:
+Quiero que hagas varios cambios,
+Quiero que cambies al pollo que sale en las distintas pantallas por los que adjunte en la simagenes con distintas animaciones, quiero que la app no este hecha para Laia, quiero que puedas inicia sesion con esto correo y contraseña:
+Correo: reinaldo_puente_e23@savi.cat
+Contraseña: Tejupo123
+Su nombre sera Reinaldo Puente Quintana sera de 4rt de ESO, su instituto sera el Salvador Vila-seca de Reus. Tambien quiero que hagas un resumen y un test por cada materia, esta cuenta de Reinaldo ya debe de estar un poco avanzada con algunos dias de Racha y algunos apuntes puestos como los pdfs adjuntados y respuestas generadas con IA, tambien integra Gemeini para que le pueda hacer preguntas sin que se vea el logo de Gemini ni nada, haz que puedas ir deslizando a traves de las diferentes pantallas, mejora las animaciones, crea una seccion de ajustes donde salaga configuracion, y puedas poner modo oscuro tambien,, puedas perzonalizar tu centro y etc.
+Personas que se pueden registrar:
+alitson_ponce_e23@savi.cat
+eric_cid_e23@savi.cat
+mariandrea_marquez_e24@savi.cat
+Contraseña para los 3: Tejupo123, para dar mas realismo quiero quitar lo de entrar en la demostracion y que solo puedas iniciar sesion o registrarte con estas combinaciones, obviamente al iniciar sesion todos tus datos ya los habras puesto pero al registrarte necesitaras poner tus datos, primero nombre, fecha de nacimiento, curso, luego region del baix camp (Tarragona, Reus etc), tu instituto, en cada parte intenta poner la mayor cantidad de opciones posibles, mi idea ahora es hacer una muestra pero lo mas realista y cercana posible a la app, haz una parte donde puedas subir tus apuntes y ponerlos en la app cualquier tipo de archivos y que luego si se lo pides a la IA que lo consulte que pueda, soluciona los errores del texto que se sale de los recuadros, añade un apartado para comunicarse con los profes de distintas asignauras, otro para ver debers pendientes, haz la app mas realista, mejora las animaciones, haz que te puedas deslizar entre pantallas, subir archivos para tenerlos a mano y etc.
+Haz que se pueda ver en horizontal y mejora el diseño.
+Flutterflow Prompts
+Prompt 1:
+Create a complete, modern, responsive educational application called PiuApunts. It must look and feel like a real, established educational platform that has been operating successfully for one year.
+IMPORTANT LANGUAGE REQUIREMENT:
+The entire user interface MUST be written in Catalan (Català, Catalonia). This includes every navigation menu, page title, button, label, notification, placeholder, sample text, setting, error message, calendar entry and popup. Do not use English or Spanish for any visible interface text. The instructions in this prompt are in English, but the application itself must be entirely in Catalan.
+1. APP CONCEPT AND PURPOSE
+PiuApunts is an educational platform designed for secondary school students in Catalonia.
+Its purpose is to bring together:
+         * School subjects and study materials.
+         * Class notes and documents.
+         * Homework and deadlines.
+         * An AI-inspired study assistant.
+         * Personalized revision and quizzes.
+         * Daily challenges, points, achievements and motivation.
+The central idea is that PiuApunts helps students understand what they need to study, organize their schoolwork and improve through short daily learning activities.
+The application should feel like a combination of a modern school platform, a personal study organizer and a friendly gamified learning app.
+The target audience is teenagers, approximately 12–18 years old. The design must look professional, modern, friendly and engaging, but NOT childish.
+2. VISUAL IDENTITY AND DESIGN SYSTEM
+Brand name: PiuApunts.
+Logo and mascot:
+Create a friendly yellow chick mascot. Its head should have a small book-shaped hat, representing learning and education. The chick should be simple, memorable, expressive and suitable for use as an app icon, profile decoration and achievement mascot.
+Visual style:
+         * Modern SaaS dashboard design.
+         * Clean and organized layouts.
+         * Rounded cards and buttons.
+         * Soft shadows and subtle borders.
+         * Good spacing between elements.
+         * Clear visual hierarchy.
+         * Easy-to-read typography.
+         * Friendly illustrations and small icons.
+         * Avoid excessive decoration and unnecessary gradients.
+Suggested color palette:
+         * Main background: warm off-white (#F7F7F2).
+         * Primary color: dark navy blue (#26364A).
+         * Main brand accent: cheerful yellow (#F5C84C).
+         * Secondary accent: soft turquoise (#55B8A7).
+         * Secondary backgrounds: light blue, pale yellow and very light grey.
+         * Main text: dark navy.
+         * Secondary text: muted grey.
+Use a consistent modern font such as Inter or Poppins.
+Use yellow to highlight important actions, progress and the mascot. Use navy for navigation and primary text. Use turquoise for positive progress indicators and completed activities.
+The interface must be visually consistent across every screen.
+3. RESPONSIVE LAYOUT
+Create a responsive interface that works well on desktop, tablets and Android phones.
+Desktop layout:
+         * A fixed vertical sidebar on the left.
+         * Main content area in the center.
+         * Optional right-side panels for reminders, daily goals or upcoming activities.
+         * Top bar containing the page title, search button, notification bell and user profile.
+Mobile layout:
+         * A compact top bar with the PiuApunts logo and profile avatar.
+         * A bottom navigation bar with icons and Catalan labels.
+         * Cards arranged vertically.
+         * Buttons large enough to tap comfortably.
+         * No horizontal scrolling.
+         * Adapt dashboards, calendars and lists to narrow screens.
+The experience should resemble an installable mobile application, not simply a basic website.
+4. MAIN NAVIGATION MENU
+Create these navigation options in Catalan, with clear icons:
+         1. Inici
+         2. Assignatures
+         3. Calendari
+         4. Estudi IA
+         5. Reptes
+The user profile should be accessible from the avatar in the top-right corner.
+On desktop, show these options in the left sidebar. On mobile, use a bottom navigation bar.
+The currently selected section must be visually highlighted.
+5. SCREENS AND PAGE DETAILS
+Create the following connected screens.
+SCREEN 1 — WELCOME AND LOGIN
+Page name: Benvingut/da a PiuApunts
+Create a welcoming login screen with:
+         * PiuApunts logo and chick mascot.
+         * Main heading: "Aprendre cada dia, al teu ritme."
+         * Subtitle: "Organitza els teus apunts, descobreix què necessites repassar i supera nous reptes."
+         * Email input: "Correu electrònic".
+         * Password input: "Contrasenya".
+         * Checkbox: "Recorda'm".
+         * Text link: "Has oblidat la contrasenya?"
+         * Main button: "Inicia la sessió".
+         * Secondary button: "Crea un compte".
+         * A demonstration access button: "Entrar a la demostració".
+The demonstration button should be visually prominent and should lead to the main dashboard if navigation actions can be configured.
+SCREEN 2 — HOME DASHBOARD
+Page name: Inici
+This is the most important screen. Make it visually impressive and detailed.
+Top section:
+         * Greeting: "Bon dia, Laia!"
+         * Subtitle: "Preparada per aprendre alguna cosa nova avui?"
+         * User avatar and notification bell.
+Main dashboard cards:
+A. DAILY PROGRESS CARD
+         * Title: "El teu progrés".
+         * Show a progress bar.
+         * Example: "Objectiu diari: 2 de 3 activitats completades".
+         * Show a small chick mascot celebrating progress.
+B. DAILY CHALLENGE CARD
+         * Title: "Repte d'avui".
+         * Example: "Repasa 10 minuts de matemàtiques".
+         * Reward: "+30 punts".
+         * Main button: "Comença el repte".
+C. SUBJECTS CARD
+         * Title: "Les meves assignatures".
+         * Display subject cards for:
+         * Matemàtiques.
+         * Llengua catalana.
+         * Llengua castellana.
+         * Anglès.
+         * Ciències socials.
+         * Biologia i geologia.
+         * Each card should have a distinctive icon, a small progress indicator and a button or clickable area to open the subject.
+D. UPCOMING TASKS
+         * Title: "Tasques pendents".
+         * Show example tasks with subject, task description and due date.
+         * Include a button: "Veure totes les tasques".
+E. QUICK ACCESS
+Create shortcut buttons:
+         * "Consultar apunts".
+         * "Crear un resum".
+         * "Practicar amb un test".
+         * "Veure el calendari".
+F. WEEKLY STATISTICS
+         * Title: "La teva activitat".
+         * Show a simple weekly activity chart.
+         * Display completed activities and accumulated points.
+         * Use realistic-looking demonstration numbers.
+SCREEN 3 — SUBJECTS
+Page name: Assignatures
+Create a page that displays all the student's subjects in an organized grid on desktop and a vertical list on mobile.
+Include:
+         * Page heading: "Les meves assignatures".
+         * Search field: "Cerca una assignatura...".
+         * Filter button: "Filtrar".
+         * Subject cards for Matemàtiques, Llengua catalana, Llengua castellana, Anglès, Ciències socials, Biologia i geologia and Tecnologia.
+Each subject card should show:
+         * Subject icon.
+         * Subject name.
+         * Number of topics.
+         * Number of notes or documents.
+         * A small progress bar.
+         * Button: "Entrar".
+Clicking a subject card should open its subject detail page.
+SCREEN 4 — SUBJECT DETAILS
+Page example: Matemàtiques
+Create a detailed subject page.
+At the top:
+         * Back button: "Tornar".
+         * Subject title: "Matemàtiques".
+         * Subtitle: "Organitza els teus temes i prepara't per als pròxims exàmens."
+         * Subject progress indicator.
+Create three tabs:
+         * "Temes".
+         * "Apunts".
+         * "Tasques".
+Topics should appear as expandable cards, for example:
+         1. Polinomis.
+         2. Equacions.
+         3. Proporcionalitat.
+         4. Funcions.
+         5. Geometria.
+Each topic card should display:
+         * Topic name.
+         * Short description.
+         * Completion percentage.
+         * Button: "Veure tema".
+Add a materials section with example PDF and document cards.
+Each material should show:
+         * Document icon.
+         * File name.
+         * Date added.
+         * Button: "Obrir".
+Add a button:
+"Generar material d'estudi".
+SCREEN 5 — NOTES AND MATERIAL VIEWER
+Page name: Apunts
+Create a document-reading interface.
+Show a sample document:
+Title: "Tema 3 — Polinomis"
+Include realistic educational sample text, organized into headings and short paragraphs. Add a few mathematical examples.
+At the top, include:
+         * Back button: "Tornar als temes".
+         * Document name.
+         * Bookmark icon.
+         * Three-dot options menu.
+At the bottom or in a side panel, include quick action buttons:
+         * "Generar resum".
+         * "Crear esquema".
+         * "Fer targetes".
+         * "Practicar amb un test".
+The layout should resemble a real study-material viewer.
+SCREEN 6 — AI STUDY ASSISTANT
+Page name: Estudi IA
+This is one of the most important and visually distinctive parts of PiuApunts.
+Create a modern AI-inspired study assistant interface.
+At the top:
+         * Title: "El teu assistent d'estudi".
+         * Subtitle: "Transforma els teus apunts en eines per aprendre millor."
+         * Friendly chick mascot with a book-shaped hat.
+Create a selection panel:
+         * Dropdown: "Tria una assignatura".
+         * Dropdown: "Tria un tema".
+         * Material selector: "Selecciona els teus apunts".
+Then display five large tool cards:
+         1. RESUMS
+Description: "Converteix els teus apunts en resums clars i ordenats."
+Button: "Crear resum".
+         2. ESQUEMES
+Description: "Organitza les idees principals visualment."
+Button: "Crear esquema".
+         3. MAPES CONCEPTUALS
+Description: "Connecta els conceptes més importants."
+Button: "Crear mapa".
+         4. TARGETES D'ESTUDI
+Description: "Practica amb preguntes i respostes."
+Button: "Crear targetes".
+         5. TESTS
+Description: "Comprova què has après amb preguntes interactives."
+Button: "Generar test".
+Add a demonstration notice in small text:
+"Contingut de demostració: les eines d'intel·ligència artificial es mostren mitjançant exemples."
+Create an attractive, organized layout with cards and small illustrative icons.
+SCREEN 7 — GENERATED STUDY RESOURCE
+Page name: Resum generat
+Create an example screen showing the result of an AI-generated study summary.
+Example title:
+"Resum: Els polinomis"
+Include:
+            * Short introduction.
+            * Main concepts.
+            * Important definitions.
+            * Mathematical examples.
+            * Key ideas highlighted in colored information cards.
+Include action buttons:
+            * "Descarregar".
+            * "Desar als meus apunts".
+            * "Crear un test".
+            * "Tornar".
+The screen should look like an intelligent study tool has generated a useful resource from the student's notes.
+Use realistic demonstration content, not Lorem Ipsum.
+SCREEN 8 — INTERACTIVE QUIZ
+Page name: Practica
+Create an interactive quiz interface.
+At the top:
+            * Title: "Posa't a prova".
+            * Subject: "Matemàtiques".
+            * Topic: "Polinomis".
+            * Progress indicator: "Pregunta 1 de 5".
+Show one question per screen with four answer options displayed as selectable cards.
+Example question:
+"Quin és el resultat de sumar 3x² + 2x i 5x² - x?"
+Options:
+A. 8x² + x
+B. 8x² + 3x
+C. 2x² + x
+D. 15x² - 2x
+Include buttons:
+            * "Comprovar resposta".
+            * "Següent pregunta".
+            * "Sortir del test".
+Show visual feedback for correct and incorrect answers if possible.
+SCREEN 9 — QUIZ RESULTS AND PERSONALIZED REVISION
+Page name: Resultats
+Create a results dashboard after a completed quiz.
+Include:
+            * Large score indicator.
+            * Example result: "4 de 5 respostes correctes".
+            * Friendly chick mascot celebrating.
+            * Message: "Molt bé! Continua practicant per millorar encara més."
+Create two sections:
+A. "El que ja domines"
+Show concepts where the student answered correctly.
+B. "Cal repassar"
+Show concepts where the student made mistakes.
+Include a personalized recommendation:
+"Et recomanem repassar les operacions amb polinomis abans de continuar."
+Buttons:
+            * "Tornar a practicar".
+            * "Veure els apunts".
+            * "Anar a l'inici".
+SCREEN 10 — CALENDAR AND TASK MANAGEMENT
+Page name: Calendari
+Create a clean calendar and school task management screen.
+Top:
+            * Heading: "El meu calendari".
+            * Month selector.
+            * Buttons: "Avui", "Setmana", "Mes".
+Display a calendar with example assignments and tests.
+Below the calendar, create a task list titled:
+"Pròximes tasques".
+Each task card should show:
+            * Task title.
+            * Subject.
+            * Due date.
+            * Status label: "Pendent", "En curs" or "Completada".
+Create buttons:
+            * "Afegir tasca".
+            * "Filtrar tasques".
+            * "Veure detalls".
+For a task detail page or popup, include:
+            * Task title.
+            * Description.
+            * Subject.
+            * Due date.
+            * Button: "Marcar com a completada".
+SCREEN 11 — CHALLENGES AND GAMIFICATION
+Page name: Reptes
+Make this screen fun, motivating and visually attractive.
+Main heading:
+"Cada dia és una nova oportunitat!"
+Show:
+            * Current streak: "5 dies seguits".
+            * Total points: "1.250 punts".
+            * Level: "Explorador del coneixement".
+            * Progress to next level.
+Display a large chick mascot with different expressions.
+Create three sections:
+A. "Reptes diaris"
+Example challenges:
+            * "Repasa 10 minuts".
+            * "Completa un test".
+            * "Organitza els teus apunts".
+Each challenge displays its reward and a completion indicator.
+B. "Reptes setmanals"
+Example:
+            * "Completa 5 activitats".
+            * "Estudia 3 assignatures diferents".
+            * "Aconsegueix 200 punts".
+C. "Assoliments"
+Create achievement badges such as:
+            * "Primers passos".
+            * "Una setmana constant".
+            * "Amant dels apunts".
+            * "Mestre dels tests".
+Include a section:
+"Convida un amic a superar un repte".
+Buttons:
+            * "Comença".
+            * "Reclama recompensa".
+            * "Veure tots els assoliments".
+Rewards should celebrate consistency, effort and improvement, not only perfect grades.
+SCREEN 12 — USER PROFILE AND SETTINGS
+Page name: El meu perfil
+Create a polished user profile page.
+Include:
+            * Profile picture or avatar.
+            * Example name: "Laia Martí".
+            * School level: "4t d'ESO".
+            * Short profile description.
+            * Total points.
+            * Completed activities.
+            * Current learning streak.
+Create settings sections:
+A. "El meu compte"
+            * "Editar perfil".
+            * "Canviar contrasenya".
+B. "Preferències"
+            * "Notificacions".
+            * "Idioma".
+            * "Accessibilitat".
+            * "Aparença".
+C. "Ajuda"
+            * "Centre d'ajuda".
+            * "Contactar amb nosaltres".
+            * "Sobre PiuApunts".
+Add a button:
+"Tancar la sessió".
+6. INTERACTIONS AND DEMONSTRATION FUNCTIONALITY
+This is a demonstration prototype, not a complete commercial platform.
+Do NOT create real backend services or external integrations.
+Use sample data and local demonstration states wherever possible.
+The prototype should simulate the main experience:
+            * Navigation between all screens.
+            * Clicking a subject opens its details.
+            * Opening a document displays example notes.
+            * Clicking "Crear resum" opens a pre-written summary.
+            * Clicking "Crear test" opens an example interactive quiz.
+            * Answering quiz questions displays correct or incorrect feedback.
+            * Completing a quiz opens the results screen.
+            * Completing a daily challenge updates its visual completion state if possible.
+            * Buttons on the calendar and task cards open relevant demonstration details.
+            * Profile and settings options should open their corresponding sections or demonstration popups.
+Use realistic example data throughout the application.
+All buttons should have a clear purpose. Where a real feature cannot be implemented, make it open a suitable demonstration screen, popup or sample result rather than leaving it visually meaningless.
+7. WHAT NOT TO IMPLEMENT
+Do NOT implement:
+            * Real AI services or AI API connections.
+            * Google Classroom synchronization.
+            * Real student accounts or authentication systems.
+            * Real advertisements.
+            * Paid plans, subscriptions or payment systems.
+            * Real push notification services.
+            * External databases or complex server infrastructure.
+These features are part of the future concept, but this version is only a visual and interactive demonstration.
+8. FINAL QUALITY REQUIREMENTS
+The result must look like a coherent, professional educational product, not a generic template.
+Prioritize:
+            1. A beautiful and detailed home dashboard.
+            2. A convincing AI study assistant screen.
+            3. Subject and notes navigation.
+            4. Interactive quiz screens.
+            5. Gamification and the chick mascot.
+            6. A polished Android mobile experience.
+Maintain the same visual identity, colors, typography, icons, spacing and Catalan terminology across all screens.
+Use Catalan accents and spelling correctly.
+Make PiuApunts feel like a real educational platform that students would genuinely want to use every day.
+Create a connected multi-screen application prototype, not just a single landing page.
+Prompt 2:
+PIUAPUNTS — COMPLETE APP IMPROVEMENT AND DEVELOPMENT
+I want you to significantly improve and expand my existing FlutterFlow project, PiuApunts.
+IMPORTANT: Do not start over or replace the entire application. First inspect the existing project, understand its current pages, navigation, components and data structure, and then improve it while preserving everything that already works.
+This is an educational platform prototype intended to look and behave as closely as possible to a real, fully developed application. Although it is still a prototype, I want as many features as possible to work interactively.
+The application should feel like a real product that students have been using for months, with personalized information, uploaded school materials, completed activities, progress history and a consistent user experience.
+1. LANGUAGE AND GENERAL REQUIREMENTS
+The entire application interface MUST be in Catalan (Català, Catalonia).
+This includes:
+            * Navigation menus.
+            * Page titles.
+            * Buttons.
+            * Forms.
+            * Notifications.
+            * Settings.
+            * Error messages.
+            * Loading messages.
+            * Dialogues and confirmation windows.
+            * Calendar entries.
+            * AI assistant interface.
+            * Sample educational content.
+            * Registration and login screens.
+Do not use English or Spanish in the visible application interface.
+Use correct Catalan spelling, grammar and accents.
+The application must be responsive and support:
+            * Android mobile phones.
+            * Tablets.
+            * Desktop computers.
+            * Landscape orientation.
+            * Portrait orientation.
+Do not lock the application to portrait mode. Adapt the layout intelligently when the device is rotated.
+2. BRAND IDENTITY AND CHICK MASCOT
+The application is called PiuApunts.
+Its main mascot is a friendly yellow chick wearing a small book-shaped hat.
+I have uploaded several images of the PiuApunts chick, including different expressions and animations.
+Use my uploaded chick images as the official mascot assets.
+Requirements:
+            * Replace the generic chick currently used throughout the application.
+            * Use the exact uploaded character designs.
+            * Match different expressions and animations to different situations.
+            * Use the happy chick when completing activities.
+            * Use the thinking chick in the AI assistant.
+            * Use the neutral chick in normal dashboard situations.
+            * Use celebratory animations when earning achievements.
+            * Use an encouraging expression when a student makes a mistake.
+            * Use appropriate loading animations when generating study resources.
+Do not randomly generate a completely different mascot.
+The chick must have a consistent appearance throughout the entire application.
+If an uploaded animation cannot be used directly, use the closest supplied image and create subtle transitions without changing the character's original appearance.
+3. VISUAL DESIGN AND USER EXPERIENCE
+Improve the entire visual design.
+I want a polished, modern educational application, not a generic template.
+Design characteristics:
+            * Modern educational SaaS interface.
+            * Clean and organized layouts.
+            * Rounded cards.
+            * Soft shadows.
+            * Consistent spacing.
+            * Modern typography.
+            * Smooth transitions.
+            * Clear visual hierarchy.
+            * Attractive icons.
+            * Well-organized information.
+            * Subtle animations and interactive feedback.
+Keep the PiuApunts visual identity.
+Suggested colors:
+            * Main background: #F7F7F2.
+            * Primary navy: #26364A.
+            * Brand yellow: #F5C84C.
+            * Secondary turquoise: #55B8A7.
+            * Light blue and pale yellow for secondary cards.
+            * Dark navy for text.
+Improve the existing components rather than applying a completely unrelated visual style.
+Responsive design and overflow corrections
+There are currently problems with some text extending outside its cards and containers.
+Fix these throughout the application.
+Requirements:
+            * No text should overflow its container.
+            * Long titles must wrap onto multiple lines when necessary.
+            * Buttons must resize correctly.
+            * Cards must adapt to different screen sizes.
+            * Use scrollable content when needed.
+            * Avoid fixed heights that cut off text.
+            * Respect device safe areas.
+            * Avoid overlapping navigation bars and content.
+            * Ensure all icons and buttons remain accessible.
+Test the interface in small Android screens, larger phones, tablets and desktop layouts.
+In landscape mode, reorganize the content into wider layouts instead of simply stretching the portrait design.
+4. USER ACCOUNTS AND AUTHENTICATION
+Remove the current demonstration login option.
+The login screen must only display:
+            * Email input: "Correu electrònic".
+            * Password input: "Contrasenya".
+            * Button: "Inicia la sessió".
+            * Link: "Has oblidat la contrasenya?"
+            * Registration link: "No tens compte? Registra't".
+Do not display a public "Enter demonstration" button.
+Authorized accounts
+For this prototype, restrict account creation and access to the following authorized school email addresses:
+            1. reinaldo_puente_e23@savi.cat
+            2. alitson_ponce_e23@savi.cat
+            3. eric_cid_e23@savi.cat
+            4. mariandrea_marquez_e24@savi.cat
+Implement an email allowlist.
+Only these four email addresses should be eligible to create or access an account in this prototype.
+If someone enters an unauthorized email address, show a clear Catalan message:
+"Aquest correu electrònic no està autoritzat per utilitzar aquesta versió de PiuApunts."
+Each authorized email must only be registered once.
+Use FlutterFlow's supported authentication system or Firebase Authentication if configured.
+Do not hardcode passwords in the interface, source code, client-side database or public configuration. Each account must have its own credentials, configured securely through the authentication provider.
+Provide appropriate validation for incorrect passwords, missing fields, duplicate accounts and invalid email addresses.
+Reinaldo's existing account
+Create or preserve a preconfigured account with the following profile:
+Full name: Reinaldo Puente Quintana.
+Email: reinaldo_puente_e23@savi.cat.
+Education level: 4t d'ESO.
+School: Institut Salvador Vilaseca.
+Municipality: Reus.
+Comarca: Baix Camp.
+Province: Tarragona.
+Region: Catalunya.
+This account should already contain some sample activity history and educational materials, so it looks like an account that has been used for several days.
+Example demonstration data:
+            * Study streak: 6 consecutive days.
+            * Accumulated points: 850.
+            * Several completed activities.
+            * Some completed daily challenges.
+            * Some saved notes.
+            * Some generated summaries.
+            * Some completed quizzes.
+            * Upcoming homework assignments.
+These values are initial demonstration data and should be editable through the application.
+Do not use the name Laia anywhere in the application. Personalize the entire experience for Reinaldo.
+The other three authorized users should be able to register and create their own profiles.
+5. REGISTRATION PROCESS
+Create a complete multi-step registration process.
+It should be visually attractive, easy to understand and include a progress indicator showing the current registration step.
+All visible text must be in Catalan.
+Step 1 — Personal information
+Fields:
+            * Nom.
+            * Cognoms.
+            * Correu electrònic.
+            * Data de naixement.
+            * Optional profile picture.
+Do not require unnecessary personal information. Since this prototype is designed for secondary school students, exact birth dates should only be stored when genuinely necessary and handled appropriately.
+Step 2 — Education information
+Fields:
+            * Curs actual.
+            * Etapa educativa.
+            * Centre educatiu.
+            * Tipus de centre.
+Include educational options such as:
+            * 1r d'ESO.
+            * 2n d'ESO.
+            * 3r d'ESO.
+            * 4t d'ESO.
+            * 1r de Batxillerat.
+            * 2n de Batxillerat.
+            * Cicles Formatius.
+Allow users to search for their school or enter it manually if it is not listed.
+Step 3 — Location
+Create hierarchical location selectors.
+Available levels:
+            * Comunitat autònoma.
+            * Província.
+            * Comarca.
+            * Municipi.
+Use Catalunya and its provinces as available options.
+For Tarragona, include comarques such as:
+            * Baix Camp.
+            * Tarragonès.
+            * Alt Camp.
+            * Baix Penedès.
+            * Priorat.
+            * Conca de Barberà.
+            * Ribera d'Ebre.
+            * Baix Ebre.
+            * Montsià.
+            * Terra Alta.
+For Baix Camp, include municipalities such as:
+            * Reus.
+            * Cambrils.
+            * Mont-roig del Camp.
+            * Riudoms.
+            * La Selva del Camp.
+            * Vandellòs i l'Hospitalet de l'Infant.
+            * Riudecanyes.
+            * Botarell.
+            * Almoster.
+            * Castellvell del Camp.
+            * Les Borges del Camp.
+            * Montbrió del Camp.
+            * Vinyols i els Arcs.
+The municipality list should depend on the selected comarca.
+Step 4 — School subjects
+Allow students to select the subjects they currently study.
+For an ESO student, include:
+            * Matemàtiques.
+            * Llengua catalana.
+            * Llengua castellana.
+            * Anglès.
+            * Ciències socials.
+            * Biologia i geologia.
+            * Tecnologia.
+            * Educació física.
+            * Física i química.
+            * Altres assignatures optatives.
+Allow students to add or remove subjects later.
+Step 5 — Finish registration
+Show a summary of the information entered.
+Button:
+"Crear el meu compte".
+After successful registration, automatically open the personalized home dashboard.
+Do not reset the registration process when navigating backwards.
+6. MAIN NAVIGATION
+Improve the existing navigation and make it consistent across every screen.
+On mobile, use a bottom navigation bar with:
+            1. Inici.
+            2. Assignatures.
+            3. Tasques.
+            4. Estudi IA.
+            5. Perfil.
+On desktop, use a left sidebar.
+Add a clear active state for the currently selected section.
+Swipe navigation
+I want to navigate between the main application sections by swiping horizontally on mobile.
+Implement smooth swipe gestures using a PageView or an equivalent FlutterFlow-supported component.
+Requirements:
+            * Swiping left moves to the next main section.
+            * Swiping right moves to the previous main section.
+            * The bottom navigation updates automatically.
+            * The user can also navigate using the navigation buttons.
+            * Do not interfere with scrolling vertically inside lists, documents or chat conversations.
+            * Nested pages should not accidentally trigger navigation to another main section.
+7. HOME DASHBOARD
+Improve the home dashboard and personalize it for Reinaldo.
+Greeting:
+"Bon dia, Reinaldo!"
+Subtitle:
+"Preparat per continuar aprenent?"
+Include the following sections:
+Personal progress
+            * Current study streak.
+            * Accumulated points.
+            * Current level.
+            * Daily objective progress.
+            * Weekly activity chart.
+Subjects
+Display the student's subjects with:
+            * Subject icon.
+            * Subject name.
+            * Progress percentage.
+            * Number of notes.
+            * Number of pending activities.
+Pending homework
+Create a card called:
+"Tasques pendents".
+Display:
+            * Task title.
+            * Subject.
+            * Due date.
+            * Priority.
+            * Completion status.
+Add a button:
+"Veure totes les tasques".
+Daily challenge
+Display:
+"Repte d'avui".
+Example:
+"Repasa 10 minuts de matemàtiques."
+Reward:
+"+30 punts".
+Button:
+"Comença el repte".
+Quick access
+Add shortcut cards:
+            * "Pujar apunts".
+            * "Crear un resum".
+            * "Practicar amb un test".
+            * "Consultar el calendari".
+            * "Parlar amb un professor".
+The dashboard must be visually rich without becoming cluttered.
+8. SUBJECTS AND EDUCATIONAL CONTENT
+Create a complete subject section.
+Every subject should have its own detailed page with:
+            * Subject overview.
+            * Topics.
+            * Notes.
+            * Uploaded documents.
+            * Summaries.
+            * Quizzes.
+            * Pending homework.
+            * Teacher contact.
+The subjects should be:
+            1. Matemàtiques.
+            2. Llengua catalana.
+            3. Llengua castellana.
+            4. Anglès.
+            5. Ciències socials.
+            6. Biologia i geologia.
+            7. Tecnologia.
+            8. Física i química.
+Summary and quiz for every subject
+I want every subject to have at least:
+            * One complete study summary.
+            * One interactive quiz.
+            * Several sample questions.
+            * A progress indicator.
+Do not leave some subjects empty.
+The summaries should have:
+            * A clear title.
+            * Organized sections.
+            * Important concepts.
+            * Definitions.
+            * Examples.
+            * Key ideas highlighted.
+Each quiz should contain 5–10 questions, with four possible answers whenever appropriate.
+Make the quizzes interactive:
+            * The user selects an answer.
+            * The application checks it.
+            * It displays feedback.
+            * The score updates.
+            * The next question appears.
+            * Results are displayed at the end.
+Use Catalan educational terminology and content suitable for 4t d'ESO.
+IMPORTANT: Use my uploaded school PDFs and documents as the primary source of educational material whenever they are available.
+Do not invent claims about the student's actual class notes.
+If no relevant document is available for a particular subject, create clearly marked sample educational content that can later be replaced with real class materials.
+9. UPLOADING AND MANAGING SCHOOL NOTES
+Create a complete section called:
+"Els meus apunts".
+The student must be able to upload files and keep them organized inside the application.
+Add:
+            * File upload button: "Pujar un document".
+            * Subject selector.
+            * Topic selector.
+            * File name.
+            * Upload date.
+            * File type.
+            * Search function.
+            * Filter by subject.
+            * Open file.
+            * Rename file.
+            * Delete file.
+Support common educational formats:
+            * PDF.
+            * DOCX.
+            * PPTX.
+            * TXT.
+            * JPG.
+            * PNG.
+Provide a suitable file picker and upload progress indicator.
+Allow students to upload several documents and assign each one to a subject.
+If possible, include a document preview inside the application.
+Do not claim that every possible file format can be processed by AI. Clearly identify unsupported formats.
+AI access to uploaded notes
+This is extremely important:
+Uploaded documents should be available as context for the AI assistant when the student asks questions about them.
+The intended workflow is:
+            1. The student uploads a document.
+            2. The student assigns it to a subject.
+            3. The application stores the document and its metadata.
+            4. Supported documents are processed to extract their text.
+            5. The extracted content becomes available to the AI assistant.
+            6. The student can ask questions about the document.
+            7. The AI generates an answer based on its content.
+If document extraction or retrieval is not configured, do not pretend that the AI has read the file. Show an appropriate message explaining that the document cannot yet be processed.
+Use a suitable backend or document-processing service when necessary.
+10. GEMINI-POWERED AI STUDY ASSISTANT
+Integrate Google's Gemini model as the AI engine of the PiuApunts assistant.
+The assistant must appear as a native PiuApunts feature.
+Do not display the Gemini logo or use Gemini branding in the main interface unless the provider's current terms require disclosure.
+The interface should use:
+            * PiuApunts colors.
+            * PiuApunts chick mascot.
+            * PiuApunts chat design.
+            * Catalan labels.
+            * A clean conversational layout.
+Do not expose API keys in the application code or client-side configuration.
+Use a secure backend or a supported secure API integration, storing API credentials as protected secrets.
+AI assistant features
+The student should be able to:
+            * Ask questions about a specific subject.
+            * Ask questions about an uploaded document.
+            * Request explanations.
+            * Generate summaries.
+            * Generate outlines.
+            * Create flashcards.
+            * Generate practice questions.
+            * Ask for examples.
+            * Request simpler explanations.
+            * Ask follow-up questions.
+Add a subject selector and a document selector to the conversation.
+Suggested interface text:
+Title:
+"El teu assistent d'estudi"
+Subtitle:
+"Pregunta, repassa i aprèn al teu ritme."
+Input placeholder:
+"Escriu aquí la teva pregunta..."
+Suggested action buttons:
+            * "Generar resum".
+            * "Crear esquema".
+            * "Fer un test".
+            * "Explica-m'ho millor".
+AI answer quality
+The AI should:
+            * Prefer the student's uploaded materials when selected.
+            * Avoid inventing information from documents it cannot access.
+            * Explain concepts at a 4t d'ESO level when appropriate.
+            * Use Catalan by default.
+            * Identify the source document when possible.
+            * Admit uncertainty when information is insufficient.
+            * Avoid simply giving answers when an educational explanation would be more useful.
+Include loading animations using the PiuApunts chick.
+Allow the user to start new conversations and consult previous conversations.
+11. HOMEWORK AND TASK MANAGEMENT
+Create a dedicated section called:
+"Tasques".
+This section should contain:
+Pending tasks
+Show all incomplete school activities.
+Completed tasks
+Show activities already completed.
+Upcoming deadlines
+Show tasks ordered by their due dates.
+Every task should display:
+            * Task title.
+            * Subject.
+            * Description.
+            * Due date.
+            * Priority.
+            * Status.
+Add filters:
+            * "Totes".
+            * "Pendents".
+            * "En curs".
+            * "Completades".
+Allow users to:
+            * Create tasks.
+            * Edit tasks.
+            * Delete tasks.
+            * Mark tasks as completed.
+            * Open task details.
+            * Filter by subject.
+            * Sort by deadline.
+Use clear status colors and avoid overcrowding the interface.
+12. TEACHER COMMUNICATION
+Create a new section called:
+"Comunicació".
+The purpose is to allow students to communicate with teachers from different subjects.
+Create a list of conversations organized by subject.
+Examples:
+            * Professor/a de Matemàtiques.
+            * Professor/a de Llengua catalana.
+            * Professor/a d'Anglès.
+            * Professor/a de Ciències socials.
+            * Professor/a de Biologia i geologia.
+Do not invent real teachers' personal names.
+Each conversation should contain:
+            * Subject.
+            * Teacher role.
+            * Recent message preview.
+            * Date and time.
+            * Unread message indicator.
+Inside a conversation, include:
+            * Message history.
+            * Text input.
+            * Send button.
+            * Attachment button if supported.
+Use demonstration conversations and sample messages if no messaging backend exists.
+If real messaging is implemented, make sure users can only access conversations they are authorized to see.
+13. CALENDAR
+Create or improve the calendar.
+It should display:
+            * Upcoming exams.
+            * Homework deadlines.
+            * Study sessions.
+            * Completed activities.
+Include views:
+            * "Dia".
+            * "Setmana".
+            * "Mes".
+Allow the user to:
+            * Add an event.
+            * Edit an event.
+            * Delete an event.
+            * Open event details.
+            * Navigate between dates.
+Use realistic school-related sample events.
+14. GAMIFICATION AND ACHIEVEMENTS
+Improve the challenges and rewards section.
+Include:
+            * Daily challenges.
+            * Weekly challenges.
+            * Monthly goals.
+            * Current study streak.
+            * Total points.
+            * User level.
+            * Achievements.
+            * Mascot customization.
+Example achievements:
+            * "Primers passos".
+            * "Una setmana constant".
+            * "Amant dels apunts".
+            * "Mestre dels tests".
+            * "Sempre preparat".
+Make the chick mascot react to the student's progress.
+Rewards must encourage consistency, effort and personal improvement, not only high grades.
+Keep friend challenges optional.
+15. PROFILE AND SETTINGS
+Create a complete profile and settings section.
+User profile
+Display:
+            * Profile picture.
+            * Full name.
+            * Email.
+            * Education level.
+            * School.
+            * Municipality.
+            * Comarca.
+            * Subjects.
+            * Points.
+            * Current level.
+            * Study streak.
+Allow the user to edit personal and educational information.
+Settings
+Create a settings screen called:
+"Configuració".
+Include the following sections:
+Appearance
+            * "Mode clar".
+            * "Mode fosc".
+            * "Seguir el sistema".
+The dark mode must change the entire application, including cards, text, menus, inputs and navigation bars.
+Save the user's preference.
+Personalization
+            * Change profile picture.
+            * Customize the chick mascot.
+            * Change accent color if possible.
+            * Edit school information.
+            * Edit subjects.
+            * Edit educational level.
+Notifications
+            * Homework reminders.
+            * Upcoming exam reminders.
+            * Daily study reminders.
+            * Achievement notifications.
+Allow the user to enable or disable each option.
+Accessibility
+            * Text size.
+            * Reduced animations.
+            * Clear visual contrast.
+Account
+            * Edit profile.
+            * Change password.
+            * Privacy information.
+            * Log out.
+All settings must have meaningful interactions.
+16. ANIMATIONS AND TRANSITIONS
+Improve the existing animations across the entire application.
+Use smooth, subtle animations for:
+            * Page transitions.
+            * Opening cards.
+            * Button interactions.
+            * Progress bars.
+            * Achievement notifications.
+            * Quiz feedback.
+            * Mascot expressions.
+            * AI loading.
+            * Switching between light and dark mode.
+Avoid excessive animations that make the application slow or distracting.
+Use the supplied chick animations wherever possible.
+Respect accessibility preferences for reduced motion.
+17. DATA MANAGEMENT AND FUNCTIONAL BEHAVIOR
+I want the application to behave consistently.
+Do not create buttons that look functional but do nothing.
+Every important button must:
+            * Navigate to the appropriate page.
+            * Open a relevant dialogue.
+            * Trigger an action.
+            * Update the interface.
+            * Display a clear confirmation or error message.
+Keep the user's information persistent between sessions whenever the selected backend supports it.
+Use properly structured data for:
+            * Users.
+            * Subjects.
+            * Documents.
+            * Tasks.
+            * Quizzes.
+            * Quiz results.
+            * Study summaries.
+            * Teacher conversations.
+            * Achievements.
+            * Settings.
+Keep personal data separated between accounts.
+Do not allow one student to see another student's private documents, conversations or educational information.
+If a feature cannot be fully implemented with the current project configuration, create the appropriate interface and clearly identify the missing backend or integration requirements. Do not claim that something is working when it is only a visual simulation.
+18. FINAL ACCEPTANCE CHECKLIST
+Before considering the improvements complete, check all of the following:
+            1. The application is entirely in Catalan.
+            2. The generic chick has been replaced with my supplied mascot images.
+            3. Reinaldo's account is personalized correctly.
+            4. The other three authorized email addresses can register.
+            5. Unauthorized emails cannot register.
+            6. There is no demonstration login button.
+            7. Every subject has a summary and an interactive quiz.
+            8. Uploaded documents can be organized by subject.
+            9. Supported documents can be used as AI context when document processing is configured.
+            10. The Gemini-powered assistant uses PiuApunts branding in its interface.
+            11. Students can communicate with teachers through the communication section.
+            12. There is a dedicated homework management section.
+            13. Calendar events can be viewed and managed.
+            14. Dark mode works throughout the application.
+            15. Main sections can be navigated using swipe gestures on mobile.
+            16. The application works in portrait and landscape orientations.
+            17. Text does not overflow cards or screen boundaries.
+            18. Buttons and navigation elements have meaningful actions.
+            19. User information and settings persist where supported.
+            20. The existing project structure and working features have been preserved.
+Final objective:
+Transform the current PiuApunts project into a convincing, polished and highly interactive educational platform prototype.
+It should look like a real application designed for secondary school students in Catalonia, with a personalized student account, useful educational resources, AI-assisted learning, teacher communication, document management and gamification.
+Prioritize reliability, usability, consistent design and functional navigation over simply adding more visual elements.
+Do not remove existing working functionality while making these improvements.
+Prompt 3:
+Before making any changes, carefully read and analyze the ENTIRE 23 KB requirements block provided below. Do not skip, skim, summarize or ignore any section.
+Treat that complete block as the main specification for improving the existing PiuApunts application.
+Pay special attention to authentication, personalized accounts, uploaded documents, Gemini AI, educational content, teacher communication, animations and responsive design.
+Inspect all uploaded images and files, especially the different PiuApunts chick mascot animations, and use them as requested.
+Only after fully understanding ALL the instructions, implement the improvements carefully, preserving existing working features and avoiding incomplete or fake functionality.
+Prompt 2:
+Firebase terms accepted, continue setting up Gemini API.
+Prompt 3:
+Without modifying any application functionality or code, edit only app/build.gradle.kts to add a safe task that copies the generated app-debug.apk file to the project's root directory (rootProject.projectDir) whenever assembleDebug completes. Ensure you use doLast and verify that the file exists before copying it, so as to avoid build errors.
+Prompt 4:
+Crea la secció 'Estudi IA' on els estudiants puguin seleccionar els seus apunts i documents en PDF per generar resums, esquemes i qüestionaris personalitzats en català. Millorala, fes que el format del text per a ecuacions i text en negreta estigui ben fet a l'hora d'utilitzar l'IA, fes que puguis seleccionar apunts que hagis pujat a l'hora d'utilitzar l'IA. I corregeix els errors i bugs que trobis. A més afegeix widgets amb el calendari de deures o una ventaneta amb recordatoris o la teva ratxa
+Prompt 5:
+PIUAPUNTS — UI IMPROVEMENTS, FREEMIUM PLANS AND SOCIAL FEATURES
+Carefully inspect the existing PiuApunts project and implement the following improvements. Preserve all existing working features, maintain the official branding and keep the entire user interface in Catalan.
+1. DARK MODE AND VISUAL ACCESSIBILITY
+Fix the dark mode throughout the entire application. Bottom navigation icons, buttons, text, labels, inputs and selected states must have sufficient contrast and use light, readable colors against dark backgrounds. Check every screen, including cards, menus, popups and settings. Also audit light mode and fix any similar contrast or visibility problems. Maintain a consistent color palette and accessible contrast in both themes.
+2. AI MODEL COST CONTROL
+Inspect the AI configuration and ensure that high-reasoning features never silently switch to paid models or billable premium endpoints. Prefer compatible free-tier models and free usage quotas. Do not expose API keys or introduce unexpected charges. If free quotas are exceeded, display a clear message in Catalan and offer a demonstration fallback instead of automatically using a paid model. Changing the reasoning level must never activate a paid service without explicit authorization.
+3. SPONSORS AND DEMONSTRATION ADVERTISEMENTS
+Create a small section called "Patrocinadors" and an optional advertising area integrated naturally into the application.
+Create fictional brands aimed at students, such as stationery, school supplies, backpacks, notebooks and study accessories. Invent original brand names, logos and attractive promotional messages.
+IMPORTANT: These brands and advertisements must be clearly identified as fictional demonstration content. Do not imitate real companies or imply that real sponsorship agreements exist. Do not collect personal information or use behavioral tracking to target advertisements. Advertisement buttons should open demonstration popups rather than external purchases.
+Keep advertisements discreet and do not interrupt studying or quizzes.
+4. SIMULATED FREEMIUM SUBSCRIPTION SYSTEM
+Create a complete subscription section called "Plans i subscripcions". All plans, payments and benefits must be simulated. Users must NEVER be asked for credit card information, payment details or real subscriptions.
+Create these three individual plans:
+CLOSCA — Gratuït
+            * Basic academic organization.
+            * Access to subjects, notes, tasks and calendar.
+            * Limited AI study demonstrations.
+            * Basic quizzes.
+            * Daily challenges and points.
+            * Standard mascot customization.
+POLLET — Pla intermedi
+            * Everything included in Closca.
+            * More AI study generations.
+            * Additional summaries, outlines and flashcards.
+            * More document storage.
+            * Advanced quizzes and revision tools.
+            * Additional mascot customization options.
+            * More detailed learning statistics.
+GALL — Pla premium
+            * Everything included in Pollet.
+            * The highest simulated AI usage allowance.
+            * Expanded document storage.
+            * Advanced personalized revision.
+            * More detailed academic progress statistics.
+            * Exclusive mascot customization.
+            * Additional challenges and achievements.
+Make Gall visually distinctive without making the other plans look unattractive.
+Also create two additional simulated subscription options:
+Pla Familiar
+            * Multiple student profiles under one family plan.
+            * Shared subscription management.
+            * Individual learning spaces for each student.
+            * Privacy between student profiles.
+            * Optional family overview of learning progress.
+Pla per a centres educatius
+            * Multiple student and teacher accounts.
+            * Class and subject organization.
+            * Shared educational materials.
+            * Teacher management tools.
+            * Overview of aggregated classroom activity.
+            * Centralized management of the simulated subscription.
+Allow users to:
+            * Compare plans.
+            * View included benefits.
+            * Select a plan.
+            * Upgrade or downgrade.
+            * See their current plan.
+            * View a simulated subscription status.
+Use realistic but clearly fictional demonstration prices, and make them easy to edit. Every subscription action must work locally as a simulation. No actual payment gateway or billing must be connected.
+5. FUNCTIONAL FRIEND CHALLENGES
+Improve the "Reptes amb amics" feature so that it works as an interactive experience rather than just a decorative screen.
+Allow a student to:
+            * Select a friend.
+            * Invite them to a challenge.
+            * Choose a subject.
+            * Select a quiz.
+            * Start a shared challenge.
+            * Track both participants' progress.
+            * View the final results.
+During the challenge, show two separate progress bars, one for each participant, including completed questions and correct answers.
+The winner must be determined primarily by the number of correct answers. If both participants obtain the same score, the person who finishes first wins. Do not reward speed over accuracy.
+When the challenge finishes, display:
+            * Both participants' scores.
+            * Completion times.
+            * The winner.
+            * A friendly celebration using the PiuApunts chick mascot.
+            * A button to start another challenge.
+If a real multiplayer backend is unavailable, implement a convincing local demonstration using sample friend accounts. Make the simulation interactive and clearly distinguish demonstration participants from real connected users.
+6. APPLICATION ICON AND MASCOT
+Fix the application icon. The current chick image is enlarged or cropped incorrectly, making part of the character disappear.
+Use the original PiuApunts chick artwork and ensure that its entire face is visible.
+Requirements:
+            * No black borders.
+            * No unwanted empty edges.
+            * No distorted proportions.
+            * No cut-off facial features.
+            * Correct square icon composition.
+            * Appropriate safe margins for Android adaptive icons.
+Adjust the image positioning and scaling rather than stretching the character. Preserve the official mascot design and make the icon recognizable at small sizes.
+7. FINAL QUALITY CHECK
+After implementing everything, verify:
+            * Dark and light modes have readable contrast on every screen.
+            * No paid AI model is activated automatically.
+            * Fictional advertisements are clearly labelled.
+            * All five subscription options work as demonstrations.
+            * No real payment information is requested.
+            * Friend challenges correctly compare scores and completion times.
+            * Both participants' progress bars update.
+            * The application icon displays the complete chick face.
+            * Existing navigation, accounts, documents and AI features still work.
+            * All visible interface text remains in Catalan.
+quiero que puedas registrarte con cualquier correo y hacer un sistema de cuentas con progreso y que el sistema de reptes sea real amb un test diari generat amb IA cada dia, i que et mani notificacions amb recordatoris de la ratxa o quan un amic t'invita a un repte, que puguis tindre una llista de companys y xat i puguis enviar arxius.
+
+
+[a]@eric_cid_e23@savi.cat @mariandrea_marquez_e24@savi.cat @alitson_ponce_e23@savi.cat 
+Todo esto lo teneis que copiar en el dossier que nos ha dado la profe si aun no lo habeis hecho
+[b]@eric_cid_e23@savi.cat @alitson_ponce_e23@savi.cat @mariandrea_marquez_e24@savi.cat Mirad si os gusta y cambiad lo que querais en una subpestaña vuestra, y de paso mirad el resumen empresarial

@@ -1,0 +1,360 @@
+﻿Anàlisi de PiuApunts per als premis InJUè
+La meva opinió és que PiuApunts és una idea viable i té potencial per presentar-se als premis, però necessita una cosa important: deixar de semblar una aplicació que vol reunir totes les funcions educatives existents i convertir-se en una solució molt concreta a un problema real dels estudiants.
+De fet, estic bastant d'acord amb el que proposes al missatge per al grup: les bases de dades, els apunts i l'aprenentatge adaptat haurien de ser el centre de l'aplicació. Les mascotes, les missions i les recompenses poden ajudar a motivar, però no haurien de ser el motiu principal pel qual PiuApunts és útil.
+1. És viable?
+Sí, però cal diferenciar dues coses:
+* Viabilitat com a projecte empresarial: sí. Podeu dissenyar una proposta coherent, explicar com funcionaria, a qui ajudaria i com es podria sostenir econòmicament.
+* Viabilitat com a aplicació completa: és molt més difícil. Construir una plataforma amb Classroom, intel·ligència artificial, bases de dades, missatgeria, notificacions, mascotes i sistemes de recompenses requereix molt de temps, programació i manteniment.
+No necessiteu construir tota l'aplicació per presentar-la. Necessiteu demostrar que heu identificat una necessitat, que la vostra solució té sentit i que sabeu com començaríeu a desenvolupar-la.
+El principal problema actual és l'abast. Si intenteu fer un Classroom + Duolingo + NotebookLM + Algor Education, podeu acabar amb moltes funcions, però sense cap característica que diferenciï realment PiuApunts.
+2. ¿Qué hace diferente a PiuApunts?
+Aquí está uno de los puntos más importantes: he comparado vuestra propuesta con algunas de las herramientas que mencionáis.
+「Google Classroom」 - iPadアプリ | APPLION
+Google Classroom
+Organización de clases, materiales, tareas, avisos y entregas.
+Classroom Help+1
+PiuApunts no debería intentar reconstruir todo Classroom. Su valor debería estar en lo que sucede después de recibir los apuntes y las tareas: estudiar y aprender.
+Beyond Productivity: The Power of AI as an Accessibility Tool | UC Davis IET
+NotebookLM
+Trabaja con documentos y fuentes para generar materiales de estudio, como cuestionarios y tarjetas de memoria.
+AI Study Tool for Students+1
+PiuApunts tendría que aportar algo más que generar resúmenes: organizar el material de las asignaturas y adaptar el repaso al progreso del estudiante.
+Algor Education :: Behance
+Algor Education
+Convierte materiales en resúmenes, mapas conceptuales, cuestionarios y tarjetas de memoria.
+Guía Algor Education+1
+No podéis presentar esas herramientas como una innovación exclusiva vuestra. La innovación debe estar en cómo las combináis y las adaptáis a las necesidades del alumnado de secundaria en Cataluña.
+Duolingo Acquires NextBeat Gaming Team to Supercharge Music Learning Platform | DUOL Stock News
+Duolingo
+Utiliza experiencia, rachas, misiones y retos para fomentar la constancia.
+Duolingo Blog+1
+Podéis inspiraros en su motivación, pero la gamificación debería ser secundaria.
+Mi propuesta de diferenciación
+Yo definiría PiuApunts con esta idea:
+Una plataforma de estudio adaptada al sistema educativo de Cataluña que conecta los materiales de clase con un sistema de aprendizaje personalizado.
+La diferencia estaría en cuatro aspectos:
+1. Centralización: todos los apuntes, documentos, actividades y recursos de cada asignatura estarían organizados en un mismo lugar.
+2. Inteligencia artificial contextualizada: la IA trabajaría principalmente con los materiales de clase, en lugar de dar respuestas genéricas sin conocer qué se ha explicado.
+3. Aprendizaje adaptativo: la aplicación detectaría qué conceptos domina el estudiante y cuáles necesita repasar.
+4. Continuidad: PiuApunts ayudaría a organizar el estudio durante todo el trimestre, no solamente cuando se acerca un examen.
+No competiría por tener más funciones que las demás aplicaciones. Competiría por ofrecer una experiencia de estudio más coherente y adaptada al alumnado al que se dirige.
+3. Cómo organizaría las funciones de PiuApunts
+Mi recomendación es dividirlas en tres sistemas principales y uno complementario.
+1. Sistema de apuntes y bases de datos
+Prioridad máxima
+Modern Education Mobile App. by M Rabbi Rezwan🔥 for Nodus Labs - Product on Dribbble
+dribbble.com
+Este sería el núcleo de PiuApunts.
+* Organización por centro, curso, asignatura, tema y unidad.
+* Apuntes compartidos entre profesores y estudiantes.
+* Almacenamiento de documentos PDF, imágenes y textos.
+* Clasificación de materiales por fecha y tema.
+* Posibilidad de guardar apuntes personales.
+* Sistema de permisos para decidir quién puede consultar, editar o compartir cada recurso.
+Lo interesante: cuando un profesor comparte un tema, los alumnos pueden encontrar todos los recursos relacionados en un solo sitio, sin tener que buscar entre conversaciones, archivos y plataformas diferentes.
+2. Inteligencia artificial educativa
+Prioridad máxima
+AI Study Helpers : Explain AI
+trendhunter.com
+La IA aprovecharía los materiales guardados en la base de datos.
+* Crear resúmenes de distintos niveles de profundidad.
+* Convertir apuntes en esquemas.
+* Generar mapas conceptuales.
+* Crear tarjetas de memoria.
+* Preparar simulacros de examen.
+* Explicar conceptos paso a paso.
+* Responder preguntas indicando de qué documento o apartado procede la información.
+Una función especialmente interesante sería que el alumno pudiera elegir cómo necesita estudiar: explicación sencilla, explicación detallada, esquema o preguntas de práctica.
+Importante: la IA debe reconocer cuándo no encuentra información suficiente y evitar inventarse contenido. Los materiales generados deberían poder revisarse por el profesor.
+3. Aprendizaje adaptativo
+Prioridad máxima
+EduMind AI - Personalized Learning Platform
+edumindai.com
+Este podría ser vuestro factor diferenciador más interesante.
+La aplicación registraría el progreso de cada alumno y utilizaría los resultados para adaptar las siguientes actividades.
+Por ejemplo:
+* El estudiante realiza un cuestionario de 15 preguntas.
+* PiuApunts identifica los conceptos que le han resultado más difíciles.
+* Le propone ejercicios específicos sobre esos conceptos.
+* Programa repasos posteriores.
+* Cuando se acerca un examen, prepara un plan de estudio según el tiempo disponible y los conocimientos que necesita reforzar.
+Así, dos estudiantes que utilizan los mismos apuntes podrían recibir planes de estudio diferentes.
+La aplicación no debería limitarse a decir qué nota has obtenido, sino ayudarte a descubrir qué necesitas aprender a continuación.
+4. Motivación y organización
+Complementario
+毎日の学習を楽しく管理🐣webアプリ「ぴよこちぇっく」をつくりました！｜なこ＠中受2028年組│自分のペースで歩く中学受験
+note.com
+Aquí entraría el sistema que habíais pensado inicialmente.
+* Mascota personalizable.
+* Misiones diarias y semanales.
+* Recompensas por constancia.
+* Retos cooperativos entre compañeros.
+* Calendario de exámenes y entregas.
+* Notificaciones personalizables.
+* Mensajes motivadores.
+Evitaría recompensar exclusivamente las notas altas. Es mejor reconocer la constancia, la mejora personal, la colaboración y el esfuerzo. Así no se perjudica a quienes tienen más dificultades para estudiar.
+La mascota del pollito con el sombrero de libro puede funcionar perfectamente como identidad visual, pero no debería ocupar el protagonismo de la experiencia educativa.
+Una función que añadiría: el planificador inteligente
+Creo que merece especial atención.
+Imaginemos que un estudiante tiene un examen de historia dentro de siete días. PiuApunts conoce los temas que entran porque están organizados en la asignatura.
+La aplicación podría:
+* Consultar qué temas debe estudiar.
+* Evaluar qué conocimientos tiene ya.
+* Distribuir los repasos durante los días disponibles.
+* Preparar cuestionarios según sus dificultades.
+* Recordarle cuándo debería continuar estudiando.
+Esto conecta vuestras tres funciones principales: base de datos, IA y aprendizaje adaptativo.
+4. Cómo explicaría la aplicación
+Vuestra descripción original tiene buenas intenciones, pero mezcla demasiadas funciones y no termina de explicar cuál es el problema que solucionáis.
+Yo la reescribiría así:
+PiuApunts: una nueva forma de estudiar
+PiuApunts es una plataforma educativa diseñada para facilitar el aprendizaje y la organización académica de los estudiantes de secundaria en Cataluña.
+Actualmente, los estudiantes utilizan diferentes herramientas para consultar apuntes, organizar tareas, preparar exámenes y resolver dudas. Además, muchas herramientas de inteligencia artificial ofrecen respuestas genéricas que no siempre se ajustan a los contenidos explicados en clase.
+Por este motivo, proponemos crear una aplicación que centralice los recursos educativos y los conecte con un sistema de inteligencia artificial y aprendizaje personalizado.
+La plataforma permitirá que profesores y estudiantes organicen y compartan apuntes, documentos y actividades por asignaturas y unidades didácticas. A partir de estos materiales, la inteligencia artificial podrá generar resúmenes, esquemas, mapas conceptuales, tarjetas de memoria y cuestionarios adaptados a diferentes niveles de dificultad.
+Una de sus principales características será el aprendizaje adaptativo. PiuApunts analizará los resultados de las actividades para identificar los contenidos que cada estudiante necesita reforzar y recomendará ejercicios y repasos personalizados. También podrá ayudar a planificar el estudio antes de los exámenes.
+Además, incorporará herramientas de organización, recordatorios y elementos de gamificación, como misiones y recompensas, para fomentar hábitos de estudio constantes y una mayor motivación.
+Nuestro objetivo es ofrecer un entorno educativo centralizado, accesible y adaptado a las necesidades reales del alumnado, donde la tecnología y la inteligencia artificial complementen el trabajo de profesores y estudiantes, sin sustituir el aprendizaje ni la enseñanza tradicional.
+Esta descripción ya presenta una identidad más clara: no es una aplicación para jugar mientras estudias, sino una aplicación para estudiar mejor que también incorpora elementos motivadores.
+5. Cómo funcionaría técnicamente
+Como has mencionado que quieres priorizar las bases de datos, creo que deberíais explicar esta parte especialmente bien. No basta con decir que habrá una base de datos: hay que explicar qué información guardará y cómo se utilizará.
+Una estructura inicial podría ser:
+Base de datos
+	Información que almacena
+	Usuarios
+	Alumnos, profesores y administradores, con sus permisos.
+	Cursos y grupos
+	Centro, curso académico y grupo.
+	Asignaturas
+	Materias y profesores correspondientes.
+	Temas
+	Unidades didácticas y contenidos.
+	Apuntes
+	Documentos, archivos, resúmenes y autores.
+	Actividades
+	Preguntas, cuestionarios y ejercicios.
+	Resultados
+	Respuestas, aciertos y errores por concepto.
+	Progreso
+	Conocimientos adquiridos y contenidos por reforzar.
+	Planificador
+	Exámenes, fechas y próximos repasos.
+	No es necesario tener todas estas bases de datos desarrolladas para el concurso, pero sí demostrar que habéis pensado cómo organizar la información.
+Ejemplo de funcionamiento
+Proceso de aprendizaje de PiuApunts
+1. El profesor o alumno añade apuntes.
+Se guardan en la asignatura y unidad correspondiente.
+2. La IA analiza los materiales.
+Identifica los conceptos y prepara recursos de estudio.
+3. El alumno practica.
+Realiza un cuestionario o estudia con tarjetas de memoria.
+4. Se actualiza su progreso.
+Se registran los resultados asociados a cada concepto.
+5. Se adapta el siguiente estudio.
+La aplicación recomienda qué repasar y cuándo hacerlo.
+Una cosa importante: el historial de resultados debe estar asociado a cada alumno y protegido. No debería ser público ni convertirse en una clasificación de quién tiene peores notas.
+6. Cómo haría viable el proyecto empresarial
+Para los premios no basta con explicar cómo se programa la aplicación. Las bases también piden una estrategia de marketing, producción y financiación, además de ventajas competitivas y riesgos.
+Yo plantearía lo siguiente:
+Área
+	Propuesta
+	Clientes principales
+	Institutos y centros educativos de secundaria.
+	Usuarios
+	Estudiantes y profesores.
+	Marketing
+	Encuestas, demostraciones, colaboración con institutos y difusión entre estudiantes.
+	Producción
+	Desarrollo de una aplicación web adaptable a móviles y ordenadores.
+	Financiación
+	Modelo freemium y licencias para centros educativos.
+	Ingresos
+	Suscripciones institucionales y posibles servicios educativos adicionales.
+	Ventaja competitiva
+	Integración de materiales de clase, IA contextualizada y aprendizaje adaptativo.
+	¿Cómo conseguiría dinero?
+Mi propuesta sería un modelo B2B2C:
+   * Los estudiantes podrían acceder gratuitamente a las funciones esenciales.
+   * Los centros educativos podrían contratar una licencia para utilizar herramientas avanzadas de gestión y seguimiento.
+   * Se podrían buscar subvenciones y colaboraciones con entidades educativas.
+No dependería de vender datos personales ni de introducir publicidad invasiva.
+También hay que explicar los gastos: alojamiento de servidores, utilización de modelos de IA, mantenimiento, desarrollo, seguridad y asistencia técnica.
+No inventaría todavía precios ni beneficios económicos. Primero habría que calcular cuánto costaría mantener el servicio y cuántos centros estarían dispuestos a utilizarlo.
+¿Con quién podríais colaborar?
+Aquí tenéis una oportunidad importante para conseguir puntos:
+   * Universitat Rovira i Virgili: asesoramiento tecnológico y empresarial.
+   * Institut Salvador Vilaseca: primer centro para probar el prototipo.
+   * Otros institutos de Reus y alrededores: encuestas y pruebas con estudiantes y profesores.
+   * Entidades educativas y bibliotecas: difusión y acceso a recursos educativos.
+   * Ajuntament de Reus: posibles vías de colaboración relacionadas con educación y juventud.
+No presentéis estas colaboraciones como acuerdos existentes: son posibles alianzas que podéis intentar establecer.
+7. Qué mejoraría de vuestra investigación
+Me parece muy buena idea que hayáis preparado un documento compartido para reunir propuestas. Pero cambiaría ligeramente la manera de trabajar.
+Primero: validar que existe el problema
+No deis por hecho que todos los estudiantes necesitan una aplicación como esta.
+El formulario que habéis creado debería servir para descubrir qué necesitan realmente.
+Yo utilizaría preguntas como estas:
+   1. ¿Qué es lo que más dificultades te presenta a la hora de estudiar?
+   2. ¿Dónde guardas actualmente tus apuntes y materiales?
+   3. ¿Te resulta difícil organizar los contenidos de distintas asignaturas?
+   4. ¿Qué herramientas de inteligencia artificial utilizas para estudiar?
+   5. ¿Qué es lo que más echas en falta en esas herramientas?
+   6. ¿Te gustaría que una aplicación pudiera generar cuestionarios y esquemas a partir de tus propios apuntes?
+   7. ¿Te sería útil que la aplicación identificara tus dificultades y preparara repasos personalizados?
+   8. ¿Qué funciones considerarías imprescindibles?
+   9. ¿Qué te preocuparía de utilizar una aplicación educativa con IA?
+   10. ¿Participarías en una prueba de una primera versión?
+Haría también una encuesta específica para profesores, porque sus necesidades pueden ser diferentes.
+Intentad que las encuestas sean anónimas y voluntarias, y no pidáis información personal que no necesitéis.
+Un dato importante para el concurso: los resultados de las encuestas os permitirán justificar que PiuApunts responde a una necesidad real. No os limitéis a decir que a vuestros compañeros les gustaría utilizarla: mostrad qué problemas habéis detectado y qué porcentaje de participantes los comparte.
+Segundo: separar las funciones por prioridades
+Función
+	Prioridad
+	Base de datos de asignaturas y apuntes
+	Imprescindible
+	Generación de materiales mediante IA
+	Imprescindible
+	Cuestionarios y seguimiento del progreso
+	Imprescindible
+	Planes de estudio adaptativos
+	Imprescindible
+	Calendario y recordatorios
+	Alta
+	Gestión de profesores y grupos
+	Alta
+	Apuntes compartidos
+	Alta
+	Mascotas virtuales
+	Baja
+	Personalización de mascotas
+	Baja
+	Clasificaciones y recompensas
+	Baja
+	Esto no significa eliminar las mascotas. Significa que no deberíais dedicar la mayor parte del tiempo a ellas mientras las funciones educativas todavía no están definidas.
+Tercero: crear un prototipo pequeño
+No intentaría desarrollar toda la aplicación antes de presentar el proyecto.
+Haría una demostración que mostrase un caso completo:
+   1. Un alumno entra en PiuApunts.
+   2. Accede a una asignatura.
+   3. Consulta los apuntes de un tema.
+   4. Genera un resumen y un cuestionario.
+   5. Resuelve las preguntas.
+   6. La aplicación identifica sus dificultades y propone un repaso.
+Con una demostración visual de este proceso ya podríais transmitir muy bien vuestra idea.
+8. Puntos fuertes y puntos débiles de PiuApunts
+Esta es la valoración que pondría en vuestro documento compartido:
+Puntos fuertes
+	Puntos débiles actuales
+	Responde a una necesidad educativa real.
+	Tiene demasiadas funciones propuestas.
+	Puede ayudar a organizar el estudio.
+	Todavía no tiene un elemento diferenciador suficientemente definido.
+	Combina IA y materiales educativos.
+	Puede ser difícil desarrollar y mantener todas las herramientas.
+	Tiene potencial para adaptarse a diferentes asignaturas.
+	No habéis demostrado todavía que los estudiantes necesiten todas esas funciones.
+	Puede incorporar a profesores y alumnos.
+	Necesita resolver la privacidad y la seguridad de los datos.
+	Puede convertirse en un servicio empresarial.
+	Todavía falta concretar los costes y los ingresos.
+	Riesgos que deberíais mencionar
+Especialmente por tratarse de una aplicación dirigida a menores:
+   * Errores de IA: los materiales deben indicar sus fuentes y poder revisarse.
+   * Privacidad: hay que minimizar los datos recogidos, controlar los permisos y establecer cuánto tiempo se conservan.
+   * Dependencia tecnológica: la aplicación debe ayudar a aprender, no limitarse a proporcionar respuestas.
+   * Costes: el uso de IA puede resultar caro si hay muchos usuarios.
+   * Accesibilidad: debe funcionar en dispositivos modestos y no depender de que todos los estudiantes puedan pagar una suscripción.
+La Agencia Española de Protección de Datos recomienda que los centros evalúen las aplicaciones educativas antes de utilizarlas, especialmente por los datos personales y los posibles perfiles de aprendizaje que pueden generar. Por tanto, deberíais contemplar la autorización del centro y la protección de datos desde el diseño.
+AEPD+1
+9. Cómo adaptaría el proyecto a los criterios de InJUè
+He revisado las bases que has compartido y hay algo que debéis tener muy presente: no se valora únicamente que la aplicación sea original.
+Distribución de los 120 puntos
+Pieza audiovisual
+30 puntos
+Creatividad e innovación
+20 puntos
+Calidad del guion y las 5 W
+20 puntos
+Perspectiva de género
+20 puntos
+Definición de la idea empresarial
+15 puntos
+Sinergias empresariales
+15 puntos
+La pieza audiovisual representa el 25 % de la puntuación total.
+Yo prestaría especial atención a tres aspectos:
+Creatividad e innovación: no os limitéis a decir que utilizáis IA. Explicad cómo el aprendizaje adaptativo, la organización de materiales y la preparación automatizada de repasos resuelven conjuntamente un problema.
+Perspectiva de género: podéis garantizar que la aplicación sea inclusiva, con avatares y personalizaciones sin estereotipos, lenguaje inclusivo, accesibilidad y pruebas con estudiantes de distintos perfiles. También sería interesante comprobar que los resultados de la IA no presentan sesgos.
+Sinergias: intentad conseguir al menos una colaboración real con algún profesor, centro educativo o entidad que pueda ayudaros a validar la propuesta.
+Atención a los ODS
+He detectado una discrepancia importante en los documentos que has pegado.
+La primera plantilla menciona los ODS 4, 6, 7, 11 y 12. Sin embargo, las bases de la convocatoria para la categoría de ESO indican expresamente los ODS 4, 8, 9 y 11.
+Para PiuApunts, yo destacaría:
+   * ODS 4: educación de calidad, inclusiva y equitativa. Es vuestro objetivo principal.
+   * ODS 9: innovación tecnológica aplicada a la educación.
+   * ODS 8: creación futura de puestos de trabajo relacionados con el desarrollo, mantenimiento, diseño y gestión de la plataforma.
+   * ODS 11: acceso inclusivo a recursos educativos y reducción de barreras para los estudiantes.
+Consultad con vuestro profesor cuál es la plantilla definitiva, pero para la memoria de la convocatoria utilizaría los ODS que aparecen en las bases específicas de ESO.
+10. Cómo organizaría las 10 diapositivas
+Esta sería mi estructura definitiva para el PDF de presentación:
+Diapositiva
+	Contenido
+	1
+	Portada: PiuApunts, logo, eslogan y equipo.
+	2
+	El problema: dificultades de organización y estudio. Resultados de las encuestas.
+	3
+	Nuestra solución: descripción de PiuApunts y propuesta de valor.
+	4
+	Who & What: público objetivo y funciones principales.
+	5
+	How: funcionamiento de las bases de datos, IA y aprendizaje adaptativo.
+	6
+	Where & When: dónde se utilizará y calendario de implantación.
+	7
+	Competencia, creatividad e innovación: qué aporta PiuApunts frente a otras aplicaciones.
+	8
+	Modelo empresarial y sinergias: financiación, gastos e instituciones colaboradoras.
+	9
+	Perspectiva de género, accesibilidad, privacidad y riesgos.
+	10
+	Conclusión: indicadores de éxito, equipo y contacto.
+	Para el vídeo de dos minutos, utilizaría una demostración visual de la aplicación como elemento principal. Evitaría que los cuatro integrantes se limiten a leer diapositivas: sería mucho mejor combinar narración, animaciones, capturas del prototipo y una pequeña demostración del funcionamiento.
+Recordad las condiciones de las bases: formato horizontal, resolución mínima Full HD, duración máxima de dos minutos y recursos audiovisuales con derechos de uso adecuados.
+11. Organización del equipo
+Quiero comentar también lo que has escrito sobre la participación de los integrantes.
+Creo que tienes razón en una cosa: un proyecto con tantas partes necesita una organización clara para que nadie termine desarrollando únicamente las ideas de otra persona.
+Propondría repartir las responsabilidades de esta manera:
+Área
+	Responsabilidad
+	Producto e investigación
+	Problemas de los estudiantes, encuestas y definición de funciones.
+	Tecnología
+	Bases de datos, arquitectura y funcionamiento de la aplicación.
+	Inteligencia artificial
+	Generación de materiales y aprendizaje adaptativo.
+	Diseño y empresa
+	Interfaz, identidad visual, marketing, financiación y presentación.
+	Esto no significa que cada persona trabaje aislada. Todos deberían poder proponer ideas, revisar las decisiones y participar en el resultado final.
+En vuestro documento compartido añadiría tres apartados:
+   * Ideas pendientes: propuestas que todavía no se han valorado.
+   * Decisiones tomadas: funciones que el grupo ha aprobado.
+   * Funciones descartadas: propuestas que se han estudiado, pero que no se desarrollarán, explicando por qué.
+Así evitaréis perder ideas y discutir repetidamente sobre las mismas cuestiones.
+Mi conclusión
+Proyecto viable con mejoras
+Creo que tenéis una buena oportunidad con PiuApunts. Especialmente porque el reto de ESO consiste precisamente en encontrar un producto o servicio que los estudiantes echen en falta en su día a día.
+Pero haría un cambio de mentalidad: no intentéis crear una aplicación que haga absolutamente todo lo relacionado con estudiar. Intentad crear la aplicación que mejor ayude a un estudiante a entender, organizar y recordar lo que aprende en clase.
+Mis cinco recomendaciones finales serían:
+   1. Convertir las bases de datos y la organización de apuntes en el núcleo de PiuApunts.
+   2. Hacer que la IA trabaje con materiales educativos concretos y genere recursos verificables.
+   3. Desarrollar un aprendizaje adaptativo que realmente se ajuste a las dificultades de cada alumno.
+   4. Dejar las mascotas, recompensas y misiones como elementos secundarios.
+   5. Demostrar la necesidad del producto mediante encuestas y un prototipo funcional o visual.
+Y hay una idea que me gustaría que utilizarais como lema del proyecto:
+Dr. Lemon Group
+PiuApunts
+Els teus apunts, al teu ritme.
+Una manera més intel·ligent, personalitzada i accessible d'aprendre.
+Mi valoración final: la idea merece seguir desarrollándose. Tiene una finalidad educativa clara, un posible modelo empresarial y un componente tecnológico interesante. Lo que todavía necesita es concreción, diferenciación y pruebas de que funciona.
+La prioridad ahora debería ser definir muy bien las tres funciones principales y preparar un ejemplo real de cómo un estudiante pasaría de tener unos apuntes desordenados a disponer de un plan de estudio personalizado. Ese ejemplo puede convertirse en la mejor demostración de PiuApunts ante el jurado.

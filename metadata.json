@@ -1,0 +1,6 @@
+{
+  "name": "PiuApunts",
+  "description": "Plataforma educativa en català per a estudiants de secundària a Catalunya: organització acadèmica, apunts, Estudi IA contextualitzat i gamificació motivadora.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
