@@ -17,7 +17,7 @@ export const MASCOT_ASSETS = {
   happy: '/assets/aistudio/chick1_b70f4dc0.gif',
   thinking: '/assets/aistudio/chick2_b879eb42.gif',
   celebrating: '/assets/aistudio/chick3_cb5229ac.gif',
-  sketchesBanner: '/assets/aistudio/Banner.png_c45bf3ee.png',
+  sketchesBanner: '/assets/aistudio/Banner_sketches.jpg',
 } as const;
 
 export const DEFAULT_ANDROID_APK_URL =
