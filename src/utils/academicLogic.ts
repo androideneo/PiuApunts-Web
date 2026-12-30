@@ -182,3 +182,32 @@ export function validateEmailFormat(email: string): boolean {
 export function isMobileUserAgent(userAgent: string): boolean {
   return /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(userAgent);
 }
+
+export type PasswordValidationError =
+  | 'current_required'
+  | 'too_short'
+  | 'mismatch'
+  | 'same_as_current';
+
+export function validatePasswordChange(params: {
+  requireCurrent: boolean;
+  currentPassword: string;
+  newPassword: string;
+  confirmPassword: string;
+}): { ok: boolean; error?: PasswordValidationError } {
+  const { requireCurrent, currentPassword, newPassword, confirmPassword } = params;
+  if (requireCurrent && !currentPassword) {
+    return { ok: false, error: 'current_required' };
+  }
+  if (newPassword.length < 8) {
+    return { ok: false, error: 'too_short' };
+  }
+  if (newPassword !== confirmPassword) {
+    return { ok: false, error: 'mismatch' };
+  }
+  if (requireCurrent && currentPassword === newPassword) {
+    return { ok: false, error: 'same_as_current' };
+  }
+  return { ok: true };
+}
+

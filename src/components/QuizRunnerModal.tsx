@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, X, XCircle, ArrowRight, RotateCcw, BookOpen } from 'lucide-react';
-import type { MascotAccessory, MascotTint, QuizQuestion } from '../types/piu';
+import type { MascotAccessory, MascotId, MascotTint, QuizQuestion } from '../types/piu';
 import { gradeQuizAttempt } from '../utils/academicLogic';
 import { MascotAvatar } from './MascotAvatar';
 import { RichText } from './RichText';
@@ -12,7 +12,10 @@ interface QuizRunnerModalProps {
   subjectId: string;
   topic: string;
   questions: QuizQuestion[];
+  mascotId?: MascotId;
   mascotTint: MascotTint;
+  mascotBlendColor?: string;
+  mascotBlendStrength?: number;
   mascotAccessory: MascotAccessory;
   onClose: () => void;
   onComplete: (result: {
@@ -34,7 +37,10 @@ export function QuizRunnerModal({
   subjectId,
   topic,
   questions,
+  mascotId,
   mascotTint,
+  mascotBlendColor,
+  mascotBlendStrength,
   mascotAccessory,
   onClose,
   onComplete,
@@ -187,8 +193,11 @@ export function QuizRunnerModal({
             {checked && (
               <div className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface-muted)] p-4 flex items-start gap-3">
                 <MascotAvatar
+                  mascotId={mascotId}
                   variant={isCorrect ? 'happy' : 'thinking'}
                   tint={mascotTint}
+                  blendColor={mascotBlendColor}
+                  blendStrength={mascotBlendStrength}
                   accessory={mascotAccessory}
                   size={48}
                 />
@@ -236,8 +245,11 @@ export function QuizRunnerModal({
           <div className="space-y-6">
             <div className="flex flex-col sm:flex-row items-center gap-5 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-5">
               <MascotAvatar
+                mascotId={mascotId}
                 variant={grade.percentage >= 60 ? 'celebrating' : 'happy'}
                 tint={mascotTint}
+                blendColor={mascotBlendColor}
+                blendStrength={mascotBlendStrength}
                 accessory={mascotAccessory}
                 size={84}
                 floating

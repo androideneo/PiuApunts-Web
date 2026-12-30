@@ -1,9 +1,12 @@
 import { Download, Smartphone, Laptop, X, CheckCircle2, Clock } from 'lucide-react';
 import { MASCOT_ASSETS } from '../data/seedData';
+import { getTranslations } from '../i18n/translations';
+import type { AppLanguage } from '../types/piu';
 
 interface AndroidDownloadModalProps {
   open: boolean;
   downloadUrl: string;
+  language?: AppLanguage;
   onClose: () => void;
   onContinueWeb?: () => void;
   isMobilePrompt?: boolean;
@@ -26,12 +29,14 @@ function getSafeHttpUrl(raw: string): string | null {
 export function AndroidDownloadModal({
   open,
   downloadUrl,
+  language = 'ca',
   onClose,
   onContinueWeb,
   isMobilePrompt = false,
 }: AndroidDownloadModalProps) {
   if (!open) return null;
 
+  const t = getTranslations(language);
   const safeDownloadUrl = getSafeHttpUrl(downloadUrl);
   const hasLiveLink = Boolean(safeDownloadUrl);
 
@@ -47,7 +52,7 @@ export function AndroidDownloadModal({
           type="button"
           onClick={onClose}
           aria-label="Tanca la finestra de descàrrega"
-          className="absolute top-4 right-4 p-2 rounded-lg text-[var(--piu-text-muted)] hover:bg-[var(--piu-surface-muted)] transition-colors cursor-pointer"
+          className="absolute top-4 end-4 p-2 rounded-lg text-[var(--piu-text-muted)] hover:bg-[var(--piu-surface-muted)] transition-colors cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
@@ -110,7 +115,7 @@ export function AndroidDownloadModal({
               className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#F5C84C] text-[#1E2B3B] font-bold text-sm px-5 py-3 hover:brightness-95 transition-all"
             >
               <Download className="w-4 h-4" />
-              Descarrega l&apos;app Android (APK)
+              {t.downloadAndroid} (APK)
             </a>
           ) : (
             <button
@@ -119,7 +124,7 @@ export function AndroidDownloadModal({
               className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#F5C84C]/60 text-[#1E2B3B]/80 font-bold text-sm px-5 py-3 cursor-not-allowed"
             >
               <Download className="w-4 h-4" />
-              Descàrrega Android (pròximament)
+              {t.downloadAndroid}
             </button>
           )}
           <button
@@ -127,7 +132,7 @@ export function AndroidDownloadModal({
             onClick={onContinueWeb || onClose}
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface)] text-[var(--piu-text)] font-semibold text-sm px-5 py-2.5 hover:bg-[var(--piu-surface-muted)] transition-colors cursor-pointer"
           >
-            Continua a la versió web
+            {t.continueWeb}
           </button>
           {hasLiveLink && (
             <p className="text-[11px] text-center text-[var(--piu-text-muted)] pt-1">

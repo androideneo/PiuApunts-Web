@@ -12,10 +12,19 @@ export type NavSection =
   | 'configuracio';
 
 export type ThemeMode = 'clar' | 'fosc' | 'sistema';
+export type AppLanguage = 'ca' | 'va' | 'es' | 'gl' | 'eu' | 'oc' | 'en' | 'pt' | 'ar';
 export type PlanId = 'closca' | 'pollet' | 'gall' | 'familiar' | 'centres';
-export type MascotVariant = 'static' | 'happy' | 'thinking' | 'celebrating';
+export type MascotId = 'piu' | 'gatia' | 'borradog' | 'plumagrafica' | 'wakapaint';
+export type MascotVariant = 'static' | 'happy' | 'thinking' | 'celebrating' | 'writing';
 export type MascotAccessory = 'cap' | 'ulleres' | 'corbata' | 'gorra' | 'brillantor';
 export type MascotTint = 'groc' | 'blanc' | 'blau' | 'rosa' | 'menta';
+
+export interface XpHistoryEntry {
+  id: string;
+  label: string;
+  amount: number;
+  createdAt: string;
+}
 
 export interface UserProfile {
   fullName: string;
@@ -27,14 +36,26 @@ export interface UserProfile {
   province: string;
   comarca: string;
   municipality: string;
+  schoolLocation?: string;
   birthYear?: string;
   subjects: string[];
   streak: number;
   points: number;
+  spendablePoints?: number;
+  streakFreezes?: number;
+  lastDailyClaimDate?: string;
+  dailyXp?: number;
+  dailyXpDate?: string;
+  xpHistory?: XpHistoryEntry[];
   planId: PlanId;
+  mascotId?: MascotId;
   mascotName: string;
   mascotAccessory: MascotAccessory;
   mascotTint: MascotTint;
+  mascotBlendColor?: string;
+  mascotBlendStrength?: number;
+  unlockedMascots?: MascotId[];
+  language?: AppLanguage;
   isDemoData: boolean;
 }
 
@@ -168,20 +189,39 @@ export interface ChatMessage {
   id: string;
   sender: 'me' | 'other';
   senderName: string;
+  senderEmail?: string;
   text: string;
   timestamp: string;
+  createdAtMs?: number;
+  status?: 'sent' | 'delivered' | 'read';
   attachment?: ChatAttachment;
+  challengeUrl?: string;
+  challengeTitle?: string;
 }
 
 export interface ConversationThread {
   id: string;
   kind: 'professor' | 'company';
   name: string;
+  email?: string;
   subtitle: string;
+  school?: string;
   subjectId?: string;
+  mascotId?: MascotId;
+  mascotBlendColor?: string;
+  isOnline?: boolean;
+  isCloudSynced?: boolean;
   unread: number;
   isDemoUser?: boolean;
   messages: ChatMessage[];
+}
+
+export interface OrganizedNoteRef {
+  noteId: string;
+  title: string;
+  subjectId: string;
+  subjectName: string;
+  topic: string;
 }
 
 export interface AiChatMessage {
@@ -192,10 +232,24 @@ export interface AiChatMessage {
   sources?: string[];
   modelLabel?: string;
   isError?: boolean;
+  attachmentName?: string;
+  attachmentType?: string;
+  organizedNote?: OrganizedNoteRef;
+  animateTyping?: boolean;
+}
+
+export interface AiChatThread {
+  id: string;
+  title: string;
+  subjectId: string;
+  topic: string;
+  messages: AiChatMessage[];
+  updatedAt: string;
 }
 
 export interface AppSettings {
   theme: ThemeMode;
+  language: AppLanguage;
   fontSize: 'normal' | 'gran' | 'molt-gran';
   reducedMotion: boolean;
   highContrast: boolean;
@@ -203,7 +257,24 @@ export interface AppSettings {
   notifyExams: boolean;
   notifyStreak: boolean;
   notifyChallenges: boolean;
+  notifyAiComplete?: boolean;
+  browserNotifications?: boolean;
   androidDownloadUrl: string;
+}
+
+export type AiStudioTab = 'xat' | 'eines' | 'recerca' | 'fitxers';
+
+export interface AiFlashcard {
+  front: string;
+  back: string;
+}
+
+export interface AiBackgroundJob {
+  id: string;
+  kind: AiStudioTab;
+  label: string;
+  threadId?: string;
+  startedAt: number;
 }
 
 export interface NotificationItem {
@@ -213,10 +284,42 @@ export interface NotificationItem {
   time: string;
   read: boolean;
   targetSection: NavSection;
+  targetAiTab?: AiStudioTab;
+  targetChatId?: string;
+}
+
+export interface ShareableChallenge {
+  id: string;
+  title: string;
+  subjectId: string;
+  subjectName: string;
+  topic: string;
+  creatorName: string;
+  creatorEmail: string;
+  creatorMascotId: MascotId;
+  creatorBlendColor: string;
+  creatorScore: number | null;
+  creatorTimeSec: number | null;
+  opponentName?: string;
+  opponentEmail?: string;
+  opponentMascotId?: MascotId;
+  opponentBlendColor?: string;
+  opponentScore?: number | null;
+  opponentTimeSec?: number | null;
+  questions: QuizQuestion[];
+  createdAt: string;
+  status: 'open' | 'completed';
+  isCloudSynced?: boolean;
 }
 
 export interface FriendDuelState {
+  challengeId?: string;
+  shareUrl?: string;
+  isRealChallenge?: boolean;
   friendName: string;
+  friendEmail?: string;
+  friendMascotId?: MascotId;
+  friendBlendColor?: string;
   subjectId: string;
   startedAt: number;
   currentIndex: number;

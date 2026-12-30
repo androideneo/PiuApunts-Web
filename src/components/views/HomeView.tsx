@@ -10,7 +10,9 @@ import {
   Trophy,
 } from 'lucide-react';
 import { WEEKLY_ACTIVITY_SAMPLE } from '../../data/seedData';
+import { getTranslations } from '../../i18n/translations';
 import type {
+  AppLanguage,
   CalendarEventItem,
   ChallengeItem,
   NavSection,
@@ -23,6 +25,7 @@ import { MascotAvatar } from '../MascotAvatar';
 
 interface HomeViewProps {
   profile: UserProfile;
+  language?: AppLanguage;
   subjects: SubjectData[];
   tasks: StudyTask[];
   events: CalendarEventItem[];
@@ -35,6 +38,7 @@ interface HomeViewProps {
 
 export function HomeView({
   profile,
+  language = 'ca',
   subjects,
   tasks,
   events,
@@ -44,6 +48,7 @@ export function HomeView({
   onStartDailyChallenge,
   onToggleTaskStatus,
 }: HomeViewProps) {
+  const t = getTranslations(language);
   const firstName = profile.fullName.trim().split(' ')[0] || 'estudiant';
   const levelInfo = calculateLevelInfo(profile.points);
 
@@ -84,10 +89,13 @@ export function HomeView({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div className="flex items-center gap-4 sm:gap-5 min-w-0">
             <MascotAvatar
+              mascotId={profile.mascotId}
               variant="happy"
               tint={profile.mascotTint}
+              blendColor={profile.mascotBlendColor}
+              blendStrength={profile.mascotBlendStrength}
               accessory={profile.mascotAccessory}
-              size={80}
+              size={84}
               floating
               alt={`Mascota ${profile.mascotName}`}
             />
@@ -97,10 +105,10 @@ export function HomeView({
                 {profile.isDemoData ? ' · Dades de mostra' : ''}
               </p>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--piu-navy)] tracking-tight mt-0.5">
-                Bon dia, {firstName}!
+                {t.greetingMorning}, {firstName}!
               </h1>
               <p className="text-sm text-[var(--piu-text-muted)] mt-1">
-                Menys estudi d&apos;última hora, més aprenentatge cada dia. {profile.mascotName} t&apos;acompanya avui.
+                {t.slogan}
               </p>
             </div>
           </div>
@@ -112,7 +120,7 @@ export function HomeView({
               className="inline-flex items-center gap-2 rounded-xl bg-[#F5C84C] text-[#1E2B3B] font-bold text-sm px-4 py-2.5 hover:brightness-95 transition-all cursor-pointer whitespace-nowrap"
             >
               <Trophy className="w-4 h-4 shrink-0" />
-              Repte d&apos;avui
+              {t.dailyChallengeBtn}
             </button>
             <button
               type="button"
@@ -120,7 +128,7 @@ export function HomeView({
               className="inline-flex items-center gap-2 rounded-xl bg-[#26364A] dark:bg-[var(--piu-surface-muted)] dark:border dark:border-[var(--piu-border)] text-white dark:text-[var(--piu-text)] font-semibold text-sm px-4 py-2.5 hover:opacity-95 transition-opacity cursor-pointer whitespace-nowrap"
             >
               <Sparkles className="w-4 h-4 text-[#F5C84C] shrink-0" />
-              Obrir Estudi IA
+              {t.openAiBtn}
             </button>
           </div>
         </div>
@@ -130,17 +138,17 @@ export function HomeView({
           <div>
             <p className="text-xs text-[var(--piu-text-muted)] flex items-center gap-1.5">
               <Flame className="w-3.5 h-3.5 text-[#D97706]" />
-              Ratxa actual
+              {t.streakLabel}
             </p>
             <p className="text-2xl font-extrabold text-[var(--piu-navy)] tabular-nums mt-0.5">
-              {profile.streak} dies
+              {profile.streak} {t.daysUnit}
             </p>
           </div>
 
           <div>
             <p className="text-xs text-[var(--piu-text-muted)] flex items-center gap-1.5">
               <Trophy className="w-3.5 h-3.5 text-[#55B8A7]" />
-              Punts totals
+              {t.pointsLabel}
             </p>
             <p className="text-2xl font-extrabold text-[var(--piu-navy)] tabular-nums mt-0.5">
               {profile.points} pts
@@ -163,7 +171,7 @@ export function HomeView({
           </div>
 
           <div>
-            <p className="text-xs text-[var(--piu-text-muted)]">Objectiu diari</p>
+            <p className="text-xs text-[var(--piu-text-muted)]">{t.dailyGoalLabel}</p>
             <div className="mt-2 h-2 rounded-full bg-[var(--piu-surface-muted)] overflow-hidden">
               <div
                 className="h-full bg-[#55B8A7] transition-all duration-300"

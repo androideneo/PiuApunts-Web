@@ -7,7 +7,9 @@ import {
   CheckSquare,
   CreditCard,
   FileText,
+  Globe,
   Home,
+  Loader2,
   Menu,
   MessageSquare,
   Settings,
@@ -20,8 +22,9 @@ import {
 import { AndroidDownloadModal } from './components/AndroidDownloadModal';
 import { AuthGate } from './components/AuthGate';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { MascotAvatar } from './components/MascotAvatar';
 import { QuizRunnerModal } from './components/QuizRunnerModal';
-import { AiStudioView } from './components/views/AiStudioView';
+import { AiStudioView, type AiStudioSharedState } from './components/views/AiStudioView';
 import { CalendarView } from './components/views/CalendarView';
 import { ChallengesView } from './components/views/ChallengesView';
 import { CommunicationView } from './components/views/CommunicationView';
@@ -45,38 +48,80 @@ import {
   MASCOT_ASSETS,
   SUBJECTS_DATA,
 } from './data/seedData';
+import { getMascotDef } from './data/mascots';
 import {
+  ADMIN_EMAIL,
   auth,
+  changeFirebasePassword,
+  deleteAiChatFromCloud,
+  deleteEventFromCloud,
   deleteNoteFromCloud,
+  deleteTaskFromCloud,
+  fetchRemoteAndroidApkUrl,
+  getAuthProviderFlags,
+  loadCloudAiChats,
+  loadCloudEvents,
   loadCloudNotes,
+  loadCloudProfile,
+  loadCloudProfileStatus,
+  loadCloudTasks,
+  loadSharedChallengeFromCloud,
+  mapAuthErrorMessage,
+  registerWithEmail,
+  saveRemoteAndroidApkUrl,
+  saveSharedChallengeToCloud,
+  sendDirectChatMessageToCloud,
+  sendFirebasePasswordReset,
+  signInWithEmail,
   signInWithGoogle,
   signOutFirebase,
+  syncAiChatToCloud,
   syncEventToCloud,
   syncNoteToCloud,
   syncProfileToCloud,
   syncTaskToCloud,
   testConnection,
 } from './lib/firebase';
+import { getLanguageMeta, getTranslations, SUPPORTED_LANGUAGES } from './i18n/translations';
 import type {
   AchievementItem,
+  AiBackgroundJob,
+  AiChatMessage,
+  AiChatThread,
+  AiStudioTab,
+  AppLanguage,
   AppSettings,
   CalendarEventItem,
   ChallengeItem,
   ChatAttachment,
+  ChatMessage,
   ConversationThread,
   MascotAccessory,
+  MascotId,
   MascotTint,
   NavSection,
+  NoteFileType,
   NotificationItem,
+  OrganizedNoteRef,
   PlanId,
   QuizAttempt,
   QuizQuestion,
+  ShareableChallenge,
   StudyNote,
   StudyTask,
   SubjectData,
   UserProfile,
 } from './types/piu';
 import { isMobileUserAgent } from './utils/academicLogic';
+import {
+  applyPointsReward,
+  buyStreakFreeze,
+  claimDailyBonus,
+  decodeShareableChallenge,
+  detectSubjectAndTopicHeuristic,
+  makeEmailChatId,
+  unlockMascotWithPoints,
+} from './utils/gamification';
 
 const STORAGE_PREFIX = 'piuapunts_v1_';
 
@@ -100,6 +145,7 @@ function saveJson<T>(key: string, value: T): void {
 
 const DEFAULT_SETTINGS: AppSettings = {
   theme: 'clar',
+  language: 'ca',
   fontSize: 'normal',
   reducedMotion: false,
   highContrast: false,
@@ -107,6 +153,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   notifyExams: true,
   notifyStreak: true,
   notifyChallenges: true,
+  notifyAiComplete: true,
+  browserNotifications: false,
   androidDownloadUrl: DEFAULT_ANDROID_APK_URL,
 };
 
@@ -182,22 +230,91 @@ function PiuApuntsShell() {
     loadJson<NotificationItem[]>('notifications', INITIAL_NOTIFICATIONS),
   );
   const [settings, setSettings] = useState<AppSettings>(() => {
-    const saved = loadJson<AppSettings>('settings', DEFAULT_SETTINGS);
-    if (!saved.androidDownloadUrl || !saved.androidDownloadUrl.trim()) {
-      return { ...DEFAULT_SETTINGS, ...saved, androidDownloadUrl: DEFAULT_ANDROID_APK_URL };
-    }
-    return { ...DEFAULT_SETTINGS, ...saved };
+    const saved = loadJson<Partial<AppSettings>>('settings', DEFAULT_SETTINGS);
+    const merged: AppSettings = {
+      ...DEFAULT_SETTINGS,
+      ...saved,
+      language: saved.language || 'ca',
+      androidDownloadUrl:
+        saved.androidDownloadUrl && saved.androidDownloadUrl.trim()
+          ? saved.androidDownloadUrl
+          : DEFAULT_ANDROID_APK_URL,
+    };
+    return merged;
   });
+  const [aiChats, setAiChats] = useState<AiChatThread[]>(() =>
+    loadJson<AiChatThread[]>('aiChats', []),
+  );
   const [quizHistory, setQuizHistory] = useState<QuizAttempt[]>(() =>
     loadJson<QuizAttempt[]>('quizHistory', []),
   );
+  const [sharedChallenges, setSharedChallenges] = useState<ShareableChallenge[]>(() =>
+    loadJson<ShareableChallenge[]>('sharedChallenges', []),
+  );
+  const [pendingInvitedChallenge, setPendingInvitedChallenge] =
+    useState<ShareableChallenge | null>(null);
 
-  // UI overlays
+  // UI overlays & auth provider refresh counter
+  const [authVersion, setAuthVersion] = useState(0);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [androidModalOpen, setAndroidModalOpen] = useState(false);
   const [androidPromptIsMobile, setAndroidPromptIsMobile] = useState(false);
   const [activeQuiz, setActiveQuiz] = useState<ActiveQuizState | null>(null);
+  const [toastNotif, setToastNotif] = useState<NotificationItem | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  // Persistent background AI state (lives in shell so switching views never cancels jobs)
+  const [aiSharedState, setAiSharedState] = useState<AiStudioSharedState>(() => ({
+    activeTab: 'xat',
+    activeThreadId: loadJson<AiChatThread[]>('aiChats', [])[0]?.id || null,
+    busyChatThreadIds: [],
+    toolBusy: null,
+    toolError: '',
+    generatedTitle: '',
+    generatedText: '',
+    generatedCards: [],
+    pendingQuiz: null,
+    researchBusy: false,
+    researchError: '',
+    researchReport: '',
+    researchCitations: [],
+    researchModeNote: '',
+    fileBusy: false,
+    fileError: '',
+    fileResult: '',
+    fileResultName: '',
+    activeJobs: [],
+  }));
+
+  // Refs for fresh values inside async background AI callbacks
+  const sectionRef = useRef<NavSection>(section);
+  const settingsRef = useRef<AppSettings>(settings);
+  const profileRef = useRef<UserProfile>(profile);
+  const cloudUserRef = useRef<User | null>(cloudUser);
+  const aiTabRef = useRef<AiStudioTab>(aiSharedState.activeTab);
+  const aiThreadRef = useRef<string | null>(aiSharedState.activeThreadId);
+  const aiChatsRef = useRef<AiChatThread[]>(aiChats);
+
+  useEffect(() => {
+    sectionRef.current = section;
+  }, [section]);
+  useEffect(() => {
+    settingsRef.current = settings;
+  }, [settings]);
+  useEffect(() => {
+    profileRef.current = profile;
+  }, [profile]);
+  useEffect(() => {
+    cloudUserRef.current = cloudUser;
+  }, [cloudUser]);
+  useEffect(() => {
+    aiChatsRef.current = aiChats;
+  }, [aiChats]);
+  useEffect(() => {
+    aiTabRef.current = aiSharedState.activeTab;
+    aiThreadRef.current = aiSharedState.activeThreadId;
+  }, [aiSharedState.activeTab, aiSharedState.activeThreadId]);
 
   // Touch swipe state for mobile 5-tab navigation
   const touchStartRef = useRef<{ x: number; y: number } | null>(null);
@@ -214,7 +331,19 @@ function PiuApuntsShell() {
   useEffect(() => saveJson('threads', threads), [threads]);
   useEffect(() => saveJson('notifications', notifications), [notifications]);
   useEffect(() => saveJson('settings', settings), [settings]);
+  useEffect(() => saveJson('aiChats', aiChats), [aiChats]);
   useEffect(() => saveJson('quizHistory', quizHistory), [quizHistory]);
+  useEffect(() => saveJson('sharedChallenges', sharedChallenges), [sharedChallenges]);
+
+  const langMeta = getLanguageMeta(settings.language);
+  const t = getTranslations(settings.language);
+  const isRtl = langMeta.dir === 'rtl';
+
+  // Apply language & text direction (RTL for Arabic)
+  useEffect(() => {
+    document.documentElement.lang = settings.language;
+    document.documentElement.dir = langMeta.dir;
+  }, [settings.language, langMeta.dir]);
 
   // Apply theme and accessibility settings to documentElement
   useEffect(() => {
@@ -239,6 +368,15 @@ function PiuApuntsShell() {
     return undefined;
   }, [settings]);
 
+  // Fetch public APK download link from Firestore on boot
+  useEffect(() => {
+    fetchRemoteAndroidApkUrl().then((remoteUrl) => {
+      if (remoteUrl) {
+        setSettings((prev) => ({ ...prev, androidDownloadUrl: remoteUrl }));
+      }
+    });
+  }, []);
+
   // Firebase Auth listener & connection check
   useEffect(() => {
     testConnection();
@@ -253,7 +391,27 @@ function PiuApuntsShell() {
         }));
         if (user.emailVerified) {
           try {
-            const cloudNotes = await loadCloudNotes(user.uid);
+            const [cloudProfile, cloudNotes, cloudTasks, cloudEvents, cloudChats] =
+              await Promise.all([
+                loadCloudProfile(user.uid).catch(() => null),
+                loadCloudNotes(user.uid).catch(() => []),
+                loadCloudTasks(user.uid).catch(() => []),
+                loadCloudEvents(user.uid).catch(() => []),
+                loadCloudAiChats(user.uid).catch(() => []),
+              ]);
+
+            if (cloudProfile) {
+              setProfile((prev) => ({
+                ...prev,
+                ...cloudProfile,
+                fullName: cloudProfile.fullName || user.displayName || prev.fullName,
+                email: user.email || cloudProfile.email || prev.email,
+                isDemoData: false,
+              }));
+              if (cloudProfile.language) {
+                setSettings((prev) => ({ ...prev, language: cloudProfile.language! }));
+              }
+            }
             if (cloudNotes.length > 0) {
               setNotes((prev) => {
                 const map = new Map(prev.map((n) => [n.id, n]));
@@ -261,8 +419,31 @@ function PiuApuntsShell() {
                 return Array.from(map.values());
               });
             }
+            if (cloudTasks.length > 0) {
+              setTasks((prev) => {
+                const map = new Map(prev.map((tk) => [tk.id, tk]));
+                cloudTasks.forEach((ct) => map.set(ct.id, ct));
+                return Array.from(map.values());
+              });
+            }
+            if (cloudEvents.length > 0) {
+              setEvents((prev) => {
+                const map = new Map(prev.map((ev) => [ev.id, ev]));
+                cloudEvents.forEach((ce) => map.set(ce.id, ce));
+                return Array.from(map.values());
+              });
+            }
+            if (cloudChats.length > 0) {
+              setAiChats((prev) => {
+                const map = new Map(prev.map((ch) => [ch.id, ch]));
+                cloudChats.forEach((cc) => map.set(cc.id, cc));
+                return Array.from(map.values()).sort((a, b) =>
+                  b.updatedAt.localeCompare(a.updatedAt),
+                );
+              });
+            }
           } catch {
-            // Silently keep local notes if cloud read isn't populated yet
+            // Silently keep local state if cloud read isn't populated yet
           }
         }
       }
@@ -280,7 +461,54 @@ function PiuApuntsShell() {
     }
   }, []);
 
+  // Load shareable challenge invite from URL (?challenge=ID#chdata=TOKEN)
+  const openChallengeFromLocation = async (rawUrl: string) => {
+    try {
+      const parsed = new URL(rawUrl, window.location.origin);
+      const challengeId = parsed.searchParams.get('challenge');
+      const hashMatch = parsed.hash.match(/chdata=([^&]+)/);
+      const token = hashMatch?.[1] || '';
+
+      if (!challengeId && !token) return;
+
+      let loaded: ShareableChallenge | null = null;
+      if (challengeId) {
+        loaded = await loadSharedChallengeFromCloud(challengeId).catch(() => null);
+      }
+      if (!loaded && token) {
+        loaded = decodeShareableChallenge(token);
+      }
+      if (loaded) {
+        setPendingInvitedChallenge(loaded);
+        setSharedChallenges((prev) => {
+          const rest = prev.filter((item) => item.id !== loaded!.id);
+          return [loaded!, ...rest].slice(0, 30);
+        });
+        setEnteredApp(true);
+        setSection('reptes');
+      }
+    } catch {
+      // Ignore malformed challenge invite URLs cleanly
+    }
+  };
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('challenge') || window.location.hash.includes('chdata=')) {
+      void openChallengeFromLocation(window.location.href);
+    }
+  }, []);
+
   const canSyncCloud = Boolean(cloudUser && cloudUser.emailVerified);
+  const hasCloudSession = Boolean(cloudUser);
+  const providerFlags = getAuthProviderFlags(cloudUser);
+  // authVersion ensures UI updates right after linking a password on a Google-only session
+  void authVersion;
+  const isAdmin = Boolean(
+    cloudUser &&
+      cloudUser.emailVerified &&
+      cloudUser.email?.toLowerCase() === ADMIN_EMAIL,
+  );
 
   const handleGoogleLogin = async () => {
     setAuthBusy(true);
@@ -288,17 +516,46 @@ function PiuApuntsShell() {
     try {
       const cred = await signInWithGoogle();
       if (cred.user) {
-        const nextProfile: UserProfile = {
-          ...profile,
-          fullName: cred.user.displayName || profile.fullName,
-          email: cred.user.email || profile.email,
+        const cleanBase: UserProfile = {
+          ...INITIAL_PROFILE,
+          fullName: cred.user.displayName || 'Estudiant',
+          email: cred.user.email || '',
+          language: settings.language,
+          streak: 1,
+          points: 0,
           isDemoData: false,
         };
-        setProfile(nextProfile);
-        setEnteredApp(true);
+
         if (cred.user.emailVerified) {
-          syncProfileToCloud(cred.user.uid, nextProfile).catch(() => {});
+          const result = await loadCloudProfileStatus(cred.user.uid).catch(() => ({
+            status: 'error' as const,
+            profile: null,
+          }));
+          if (result.status === 'found' && result.profile) {
+            const cloudProfile = result.profile;
+            const mergedProfile: UserProfile = {
+              ...cleanBase,
+              ...cloudProfile,
+              fullName: cloudProfile.fullName || cred.user.displayName || 'Estudiant',
+              email: cred.user.email || cloudProfile.email || '',
+              streak: cloudProfile.streak ?? 0,
+              points: cloudProfile.points ?? 0,
+              isDemoData: false,
+            };
+            setProfile(mergedProfile);
+            if (cloudProfile.language) {
+              setSettings((prev) => ({ ...prev, language: cloudProfile.language! }));
+            }
+          } else {
+            setProfile(cleanBase);
+            if (result.status === 'missing') {
+              syncProfileToCloud(cred.user.uid, cleanBase).catch(() => {});
+            }
+          }
+        } else {
+          setProfile(cleanBase);
         }
+        setEnteredApp(true);
       }
     } catch {
       setAuthError(
@@ -306,6 +563,99 @@ function PiuApuntsShell() {
       );
     } finally {
       setAuthBusy(false);
+    }
+  };
+
+  const handleEmailLogin = async (
+    email: string,
+    password: string,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    setAuthError('');
+    try {
+      const cred = await signInWithEmail(email, password);
+      const cleanBase: UserProfile = {
+        ...INITIAL_PROFILE,
+        fullName: cred.user.displayName || email.split('@')[0] || 'Estudiant',
+        email: cred.user.email || email,
+        language: settings.language,
+        streak: 1,
+        points: 0,
+        isDemoData: false,
+      };
+      const result = await loadCloudProfileStatus(cred.user.uid).catch(() => ({
+        status: 'error' as const,
+        profile: null,
+      }));
+      if (result.status === 'found' && result.profile) {
+        const cloudProfile = result.profile;
+        setProfile({
+          ...cleanBase,
+          ...cloudProfile,
+          fullName: cloudProfile.fullName || cleanBase.fullName,
+          email: cred.user.email || cloudProfile.email || email,
+          streak: cloudProfile.streak ?? 0,
+          points: cloudProfile.points ?? 0,
+          isDemoData: false,
+        });
+        if (cloudProfile.language) {
+          setSettings((prev) => ({ ...prev, language: cloudProfile.language! }));
+        }
+      } else {
+        setProfile(cleanBase);
+      }
+      setEnteredApp(true);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: mapAuthErrorMessage(error) };
+    }
+  };
+
+  const handleEmailRegister = async (
+    newProfile: UserProfile,
+    password: string,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    setAuthError('');
+    try {
+      const cred = await registerWithEmail(newProfile.email, password);
+      const finalProfile: UserProfile = {
+        ...newProfile,
+        email: cred.user.email || newProfile.email,
+        isDemoData: false,
+      };
+      setProfile(finalProfile);
+      setLocalAccounts((prev) => ({
+        ...prev,
+        [finalProfile.email.toLowerCase()]: finalProfile,
+      }));
+      syncProfileToCloud(cred.user.uid, finalProfile).catch(() => {});
+      setEnteredApp(true);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: mapAuthErrorMessage(error) };
+    }
+  };
+
+  const handleSendPasswordReset = async (
+    email: string,
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      await sendFirebasePasswordReset(email);
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, error: mapAuthErrorMessage(error) };
+    }
+  };
+
+  const handleChangePassword = async (params: {
+    currentPassword: string;
+    newPassword: string;
+  }): Promise<{ ok: boolean; mode?: 'updated' | 'linked'; error?: string }> => {
+    try {
+      const mode = await changeFirebasePassword(params);
+      setAuthVersion((v) => v + 1);
+      return { ok: true, mode };
+    } catch (error) {
+      return { ok: false, error: mapAuthErrorMessage(error) };
     }
   };
 
@@ -348,12 +698,25 @@ function PiuApuntsShell() {
     if (next !== 'assignatures') setSelectedSubjectId(null);
   };
 
+  const updateProfileSafely = (updater: (curr: UserProfile) => UserProfile) => {
+    setProfile((curr) => {
+      const next = updater(curr);
+      profileRef.current = next;
+      setLocalAccounts((prev) => ({ ...prev, [next.email.toLowerCase()]: next }));
+      const cu = cloudUserRef.current;
+      if (cu && cu.emailVerified) {
+        syncProfileToCloud(cu.uid, next).catch(() => {});
+      }
+      return next;
+    });
+  };
+
   const handleUpdateProfile = (next: UserProfile) => {
-    setProfile(next);
-    setLocalAccounts((prev) => ({ ...prev, [next.email.toLowerCase()]: next }));
-    if (canSyncCloud && cloudUser) {
-      syncProfileToCloud(cloudUser.uid, next).catch(() => {});
-    }
+    updateProfileSafely(() => next);
+  };
+
+  const handleRewardPoints = (basePoints: number, label: string) => {
+    updateProfileSafely((curr) => applyPointsReward(curr, basePoints, label).profile);
   };
 
   const handleAddNote = (note: StudyNote) => {
@@ -381,6 +744,663 @@ function PiuApuntsShell() {
     }
   };
 
+  const handleChangeLanguage = (lang: AppLanguage) => {
+    setSettings((prev) => ({ ...prev, language: lang }));
+    const nextProfile: UserProfile = { ...profile, language: lang };
+    setProfile(nextProfile);
+    if (canSyncCloud && cloudUser) {
+      syncProfileToCloud(cloudUser.uid, nextProfile).catch(() => {});
+    }
+  };
+
+  const handleSaveAdminApkUrl = async (url: string) => {
+    await saveRemoteAndroidApkUrl(url);
+    setSettings((prev) => ({ ...prev, androidDownloadUrl: url }));
+  };
+
+  const handleUpsertAiChat = (thread: AiChatThread) => {
+    setAiChats((prev) => {
+      const rest = prev.filter((item) => item.id !== thread.id);
+      return [thread, ...rest].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    });
+    if (canSyncCloud && cloudUser) {
+      syncAiChatToCloud(cloudUser.uid, thread).catch(() => {});
+    }
+  };
+
+  const handleDeleteAiChat = (chatId: string) => {
+    setAiChats((prev) => prev.filter((item) => item.id !== chatId));
+    if (canSyncCloud && cloudUser) {
+      deleteAiChatFromCloud(cloudUser.uid, chatId).catch(() => {});
+    }
+  };
+
+  const openNotificationTarget = (notif: NotificationItem) => {
+    setNotifications((prev) =>
+      prev.map((item) => (item.id === notif.id ? { ...item, read: true } : item)),
+    );
+    if (notif.targetSection === 'estudi-ia') {
+      setAiSharedState((prev) => ({
+        ...prev,
+        activeTab: notif.targetAiTab || prev.activeTab,
+        activeThreadId: notif.targetChatId || prev.activeThreadId,
+      }));
+    }
+    setToastNotif((prev) => (prev?.id === notif.id ? null : prev));
+    navigate(notif.targetSection);
+  };
+
+  const showToast = (notif: NotificationItem) => {
+    setToastNotif(notif);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastNotif((curr) => (curr?.id === notif.id ? null : curr));
+    }, 7500);
+  };
+
+  const handleEnableBrowserNotifications = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return;
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm === 'granted') {
+        setSettings((prev) => ({ ...prev, browserNotifications: true, notifyAiComplete: true }));
+      }
+    } catch {
+      // Ignore permission errors cleanly
+    }
+  };
+
+  const notifyAiFinished = (params: {
+    title: string;
+    body: string;
+    targetAiTab: AiStudioTab;
+    targetChatId?: string;
+    forceToast?: boolean;
+  }) => {
+    if (settingsRef.current.notifyAiComplete === false) return;
+    const isCurrentlyViewingTarget =
+      !document.hidden &&
+      sectionRef.current === 'estudi-ia' &&
+      aiTabRef.current === params.targetAiTab &&
+      (params.targetAiTab !== 'xat' ||
+        !params.targetChatId ||
+        aiThreadRef.current === params.targetChatId);
+
+    const timeLabel = new Date().toLocaleTimeString('ca-ES', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+    const notif: NotificationItem = {
+      id: `notif-ai-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      title: params.title,
+      body: params.body,
+      time: `Avui, ${timeLabel}`,
+      read: isCurrentlyViewingTarget,
+      targetSection: 'estudi-ia',
+      targetAiTab: params.targetAiTab,
+      targetChatId: params.targetChatId,
+    };
+
+    setNotifications((prev) => [notif, ...prev].slice(0, 40));
+
+    if (!isCurrentlyViewingTarget || params.forceToast) {
+      showToast(notif);
+    }
+
+    if (
+      typeof window !== 'undefined' &&
+      'Notification' in window &&
+      Notification.permission === 'granted' &&
+      settingsRef.current.browserNotifications &&
+      (!isCurrentlyViewingTarget || document.hidden)
+    ) {
+      try {
+        const browserNotif = new Notification(params.title, {
+          body: params.body,
+          icon: '/favicon.ico',
+          tag: notif.id,
+        });
+        browserNotif.onclick = () => {
+          window.focus();
+          openNotificationTarget(notif);
+          browserNotif.close();
+        };
+      } catch {
+        // Ignore browser notification errors in restricted iframes
+      }
+    }
+  };
+
+  const addAiJob = (job: AiBackgroundJob) => {
+    setAiSharedState((prev) => ({
+      ...prev,
+      activeJobs: [...prev.activeJobs, job],
+    }));
+  };
+
+  const removeAiJob = (jobId: string) => {
+    setAiSharedState((prev) => ({
+      ...prev,
+      activeJobs: prev.activeJobs.filter((j) => j.id !== jobId),
+    }));
+  };
+
+  const appendAiThreadMessage = (params: {
+    threadId: string;
+    subjectId: string;
+    topic: string;
+    title: string;
+    message: AiChatMessage;
+    fallbackBase?: AiChatMessage[];
+  }) => {
+    const existing = aiChatsRef.current.find((th) => th.id === params.threadId);
+    const baseMessages = existing?.messages?.length
+      ? existing.messages
+      : params.fallbackBase || [];
+    const nextThread: AiChatThread = {
+      id: params.threadId,
+      title: existing?.title || params.title,
+      subjectId: existing?.subjectId || params.subjectId,
+      topic: existing?.topic || params.topic,
+      messages: [...baseMessages, params.message],
+      updatedAt: new Date().toISOString(),
+    };
+    const nextList = [
+      nextThread,
+      ...aiChatsRef.current.filter((th) => th.id !== params.threadId),
+    ].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+    aiChatsRef.current = nextList;
+    setAiChats(nextList);
+    const cu = cloudUserRef.current;
+    if (cu && cu.emailVerified) {
+      syncAiChatToCloud(cu.uid, nextThread).catch(() => {});
+    }
+  };
+
+  const mapMimeToNoteFileType = (fileName: string, mimeType: string): NoteFileType => {
+    const lower = fileName.toLowerCase();
+    if (mimeType.includes('pdf') || lower.endsWith('.pdf')) return 'pdf';
+    if (mimeType.startsWith('image/png') || lower.endsWith('.png')) return 'png';
+    if (mimeType.startsWith('image/') || lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'jpg';
+    if (mimeType.startsWith('audio/')) return 'audio';
+    if (lower.endsWith('.docx')) return 'docx';
+    if (lower.endsWith('.xlsx')) return 'xlsx';
+    if (lower.endsWith('.pptx')) return 'pptx';
+    return 'txt';
+  };
+
+  const handleRunAiChat = (params: {
+    threadId: string;
+    subjectId: string;
+    subjectName: string;
+    topic: string;
+    title: string;
+    prompt: string;
+    baseHistory: AiChatMessage[];
+    thinkingLevel: 'low' | 'medium' | 'high';
+    selectedNotes: Array<{ title: string; topic: string; content: string }>;
+    languageName: string;
+    attachment?: {
+      fileName: string;
+      mimeType: string;
+      base64Data: string;
+    };
+  }) => {
+    const jobId = `job-chat-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`;
+    const userMsg: AiChatMessage = {
+      id: `u-${Date.now()}`,
+      role: 'user',
+      text: params.prompt,
+      timestamp: new Date().toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit' }),
+      attachmentName: params.attachment?.fileName,
+      attachmentType: params.attachment?.mimeType,
+    };
+
+    appendAiThreadMessage({
+      threadId: params.threadId,
+      subjectId: params.subjectId,
+      topic: params.topic,
+      title: params.title,
+      message: userMsg,
+      fallbackBase: params.baseHistory,
+    });
+
+    const requestHistory = [...params.baseHistory, userMsg];
+    addAiJob({
+      id: jobId,
+      kind: 'xat',
+      label: params.title,
+      threadId: params.threadId,
+      startedAt: Date.now(),
+    });
+    setAiSharedState((prev) => ({
+      ...prev,
+      busyChatThreadIds: prev.busyChatThreadIds.includes(params.threadId)
+        ? prev.busyChatThreadIds
+        : [...prev.busyChatThreadIds, params.threadId],
+    }));
+
+    void (async () => {
+      try {
+        const resp = await fetch('/api/ai/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            messages: requestHistory
+              .filter((m) => !m.isError)
+              .slice(-16)
+              .map((m) => ({ role: m.role, text: m.text })),
+            subject: params.subjectName,
+            course: profileRef.current.course,
+            language: params.languageName,
+            thinkingLevel: params.thinkingLevel,
+            selectedNotes: params.selectedNotes,
+            attachment: params.attachment,
+            availableSubjects: SUBJECTS_DATA.map((s) => ({
+              id: s.id,
+              name: s.name,
+              topics: s.topics.map((tp) => tp.title),
+            })),
+          }),
+        });
+        const data = await resp.json();
+        const nowTime = new Date().toLocaleTimeString('ca-ES', {
+          hour: '2-digit',
+          minute: '2-digit',
+        });
+
+        if (!resp.ok) {
+          const errMsg: AiChatMessage = {
+            id: `err-${Date.now()}`,
+            role: 'assistant',
+            text: data.error || "No s'ha pogut obtenir resposta ara mateix.",
+            timestamp: nowTime,
+            isError: true,
+          };
+          appendAiThreadMessage({
+            threadId: params.threadId,
+            subjectId: params.subjectId,
+            topic: params.topic,
+            title: params.title,
+            message: errMsg,
+            fallbackBase: requestHistory,
+          });
+          notifyAiFinished({
+            title: 'Error en Estudi IA',
+            body: `No s'ha pogut respondre al xat «${params.title}».`,
+            targetAiTab: 'xat',
+            targetChatId: params.threadId,
+          });
+          return;
+        }
+
+        // Auto-organize attached file into Apunts by subject & topic
+        let organizedNoteRef: OrganizedNoteRef | undefined;
+        if (params.attachment) {
+          const sug = data.suggestedOrganization as
+            | { subjectId?: string; topic?: string; noteTitle?: string; noteSummary?: string }
+            | undefined;
+          const fallbackOrg = detectSubjectAndTopicHeuristic(
+            params.attachment.fileName,
+            `${params.prompt} ${data.reply || ''}`,
+            SUBJECTS_DATA,
+            params.subjectId,
+          );
+          const matchedSubject =
+            SUBJECTS_DATA.find((s) => s.id === sug?.subjectId) ||
+            SUBJECTS_DATA.find((s) => s.id === fallbackOrg.subjectId) ||
+            SUBJECTS_DATA[0];
+          const finalTopic = (sug?.topic || fallbackOrg.topic || params.topic || 'General').slice(0, 90);
+          const finalTitle = (
+            sug?.noteTitle || params.attachment.fileName.replace(/\.[^.]+$/, '')
+          ).slice(0, 120);
+          const noteId = `note-chat-${Date.now()}`;
+          const newNote: StudyNote = {
+            id: noteId,
+            title: finalTitle,
+            subjectId: matchedSubject.id,
+            topic: finalTopic,
+            fileType: mapMimeToNoteFileType(
+              params.attachment.fileName,
+              params.attachment.mimeType,
+            ),
+            content:
+              (sug?.noteSummary && sug.noteSummary.trim()) ||
+              String(data.reply || '').slice(0, 4000),
+            sourceLabel: `Adjunt al xat IA (${params.attachment.fileName})`,
+            uploadedAt: new Date().toISOString().slice(0, 10),
+            aiExtractable: true,
+          };
+          handleAddNote(newNote);
+          organizedNoteRef = {
+            noteId,
+            title: newNote.title,
+            subjectId: matchedSubject.id,
+            subjectName: matchedSubject.name,
+            topic: finalTopic,
+          };
+        }
+
+        const assistantMsg: AiChatMessage = {
+          id: `a-${Date.now()}`,
+          role: 'assistant',
+          text: data.reply,
+          timestamp: nowTime,
+          sources: data.sources || [],
+          modelLabel: data.modelLabel,
+          organizedNote: organizedNoteRef,
+          animateTyping: true,
+        };
+        appendAiThreadMessage({
+          threadId: params.threadId,
+          subjectId: params.subjectId,
+          topic: params.topic,
+          title: params.title,
+          message: assistantMsg,
+          fallbackBase: requestHistory,
+        });
+        handleRewardPoints(
+          params.attachment ? 20 : 8,
+          params.attachment ? `Fitxer organitzat (${params.attachment.fileName})` : 'Consulta Estudi IA',
+        );
+        notifyAiFinished({
+          title: organizedNoteRef
+            ? `Arxiu organitzat a ${organizedNoteRef.subjectName}`
+            : 'Resposta d’Estudi IA llesta',
+          body: organizedNoteRef
+            ? `Desat a «${organizedNoteRef.topic}» i resposta llesta a «${params.title}».`
+            : `S'ha acabat la resposta al xat «${params.title}».`,
+          targetAiTab: 'xat',
+          targetChatId: params.threadId,
+        });
+      } catch {
+        const errMsg: AiChatMessage = {
+          id: `err-${Date.now()}`,
+          role: 'assistant',
+          text: "No hi ha connexió amb el servidor d'Estudi IA. Torna-ho a provar en uns segons.",
+          timestamp: 'Ara',
+          isError: true,
+        };
+        appendAiThreadMessage({
+          threadId: params.threadId,
+          subjectId: params.subjectId,
+          topic: params.topic,
+          title: params.title,
+          message: errMsg,
+          fallbackBase: requestHistory,
+        });
+        notifyAiFinished({
+          title: 'Error de connexió',
+          body: `El xat «${params.title}» no s'ha pogut completar.`,
+          targetAiTab: 'xat',
+          targetChatId: params.threadId,
+        });
+      } finally {
+        removeAiJob(jobId);
+        setAiSharedState((prev) => ({
+          ...prev,
+          busyChatThreadIds: prev.busyChatThreadIds.filter((id) => id !== params.threadId),
+        }));
+      }
+    })();
+  };
+
+  const handleRunAiTool = (params: {
+    tool: 'resum' | 'esquema' | 'mapa' | 'targetes' | 'test';
+    subjectId: string;
+    subjectName: string;
+    subjectShortName: string;
+    topic: string;
+    difficulty: string;
+    sourceTitle: string;
+    sourceContent: string;
+    languageName: string;
+  }) => {
+    const jobId = `job-tool-${Date.now()}`;
+    const toolLabelMap: Record<string, string> = {
+      resum: 'Resum estructurat',
+      esquema: 'Esquema jeràrquic',
+      mapa: 'Mapa conceptual',
+      targetes: 'Targetes (Flashcards)',
+      test: 'Test interactiu',
+    };
+    const toolLabel = toolLabelMap[params.tool] || params.tool;
+
+    addAiJob({ id: jobId, kind: 'eines', label: toolLabel, startedAt: Date.now() });
+    setAiSharedState((prev) => ({
+      ...prev,
+      toolBusy: params.tool,
+      toolError: '',
+      pendingQuiz: params.tool === 'test' ? null : prev.pendingQuiz,
+    }));
+
+    void (async () => {
+      try {
+        const resp = await fetch('/api/ai/generate-resource', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            tool: params.tool,
+            subject: params.subjectName,
+            topic: params.topic,
+            course: profileRef.current.course,
+            language: params.languageName,
+            difficulty: params.difficulty,
+            sourceTitle: params.sourceTitle,
+            sourceContent: params.sourceContent,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          setAiSharedState((prev) => ({
+            ...prev,
+            toolError: data.error || "No s'ha pogut generar el recurs.",
+          }));
+          notifyAiFinished({
+            title: 'Error generant material',
+            body: `No s'ha pogut crear «${toolLabel}».`,
+            targetAiTab: 'eines',
+          });
+          return;
+        }
+
+        if (params.tool === 'targetes') {
+          setAiSharedState((prev) => ({
+            ...prev,
+            generatedTitle: data.data?.title || `Targetes de ${params.subjectShortName}`,
+            generatedCards: Array.isArray(data.data?.cards) ? data.data.cards : [],
+            generatedText: '',
+          }));
+        } else if (params.tool === 'test') {
+          const rawQuestions = Array.isArray(data.data?.questions) ? data.data.questions : [];
+          if (rawQuestions.length === 0) {
+            setAiSharedState((prev) => ({
+              ...prev,
+              toolError: "No s'han pogut crear les preguntes del test.",
+            }));
+            return;
+          }
+          const quizPayload: ActiveQuizState = {
+            title: data.data?.title || `Test generat: ${params.subjectShortName}`,
+            subjectId: params.subjectId,
+            subjectName: params.subjectName,
+            topic: params.topic,
+            questions: rawQuestions.map((q: Partial<QuizQuestion>, idx: number) => ({
+              id: `ai-q-${Date.now()}-${idx}`,
+              question: String(q.question || ''),
+              options: Array.isArray(q.options) ? q.options.slice(0, 4).map(String) : [],
+              correctIndex:
+                typeof q.correctIndex === 'number' ? Math.max(0, Math.min(3, q.correctIndex)) : 0,
+              explanation: String(q.explanation || ''),
+              concept: String(q.concept || 'Concepte clau'),
+            })),
+          };
+          if (!document.hidden && sectionRef.current === 'estudi-ia' && aiTabRef.current === 'eines') {
+            setActiveQuiz(quizPayload);
+            setAiSharedState((prev) => ({ ...prev, pendingQuiz: null }));
+          } else {
+            setAiSharedState((prev) => ({ ...prev, pendingQuiz: quizPayload }));
+          }
+        } else {
+          setAiSharedState((prev) => ({
+            ...prev,
+            generatedCards: [],
+            generatedTitle: data.title || 'Recurs generat',
+            generatedText: data.content || '',
+          }));
+        }
+
+        notifyAiFinished({
+          title: `${toolLabel} llest!`,
+          body: `S'ha acabat de generar el material de ${params.subjectShortName}.`,
+          targetAiTab: 'eines',
+        });
+      } catch {
+        setAiSharedState((prev) => ({
+          ...prev,
+          toolError: "Error de connexió amb el servidor d'Estudi IA.",
+        }));
+      } finally {
+        removeAiJob(jobId);
+        setAiSharedState((prev) => ({ ...prev, toolBusy: null }));
+      }
+    })();
+  };
+
+  const handleRunAiResearch = (params: {
+    topic: string;
+    subjectName: string;
+    languageName: string;
+  }) => {
+    const jobId = `job-res-${Date.now()}`;
+    addAiJob({ id: jobId, kind: 'recerca', label: params.topic, startedAt: Date.now() });
+    setAiSharedState((prev) => ({
+      ...prev,
+      researchBusy: true,
+      researchError: '',
+      researchReport: '',
+      researchCitations: [],
+      researchModeNote: '',
+    }));
+
+    void (async () => {
+      try {
+        const resp = await fetch('/api/ai/research', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            topic: params.topic,
+            subject: params.subjectName,
+            course: profileRef.current.course,
+            language: params.languageName,
+          }),
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          setAiSharedState((prev) => ({
+            ...prev,
+            researchError: data.error || "No s'ha pogut completar la recerca.",
+          }));
+          notifyAiFinished({
+            title: 'Error a la recerca web',
+            body: `No s'ha pogut completar «${params.topic}».`,
+            targetAiTab: 'recerca',
+          });
+          return;
+        }
+        setAiSharedState((prev) => ({
+          ...prev,
+          researchReport: data.report || '',
+          researchCitations: Array.isArray(data.citations) ? data.citations : [],
+          researchModeNote: data.modeNote || '',
+        }));
+        notifyAiFinished({
+          title: 'Recerca web completada',
+          body: `Ja tens llest l’informe sobre «${params.topic}».`,
+          targetAiTab: 'recerca',
+        });
+      } catch {
+        setAiSharedState((prev) => ({
+          ...prev,
+          researchError: 'Error de connexió amb el servidor de recerca.',
+        }));
+      } finally {
+        removeAiJob(jobId);
+        setAiSharedState((prev) => ({ ...prev, researchBusy: false }));
+      }
+    })();
+  };
+
+  const handleRunAiFileAnalysis = (params: {
+    fileName: string;
+    mimeType: string;
+    base64Data: string;
+    isAudio: boolean;
+    prompt?: string;
+    subjectName: string;
+  }) => {
+    const jobId = `job-file-${Date.now()}`;
+    addAiJob({ id: jobId, kind: 'fitxers', label: params.fileName, startedAt: Date.now() });
+    setAiSharedState((prev) => ({
+      ...prev,
+      fileBusy: true,
+      fileError: '',
+      fileResult: '',
+      fileResultName: params.fileName,
+    }));
+
+    void (async () => {
+      try {
+        if (params.isAudio) {
+          const resp = await fetch('/api/ai/transcribe', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              base64Audio: params.base64Data,
+              mimeType: params.mimeType,
+              fileName: params.fileName,
+            }),
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || "Error en transcriure l'àudio.");
+          setAiSharedState((prev) => ({ ...prev, fileResult: data.transcript || '' }));
+        } else {
+          const resp = await fetch('/api/ai/analyze-file', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              fileName: params.fileName,
+              mimeType: params.mimeType,
+              base64Data: params.base64Data,
+              prompt: params.prompt,
+              subject: params.subjectName,
+            }),
+          });
+          const data = await resp.json();
+          if (!resp.ok) throw new Error(data.error || "Error en analitzar el fitxer.");
+          setAiSharedState((prev) => ({ ...prev, fileResult: data.analysis || '' }));
+        }
+        notifyAiFinished({
+          title: 'Anàlisi completada',
+          body: `Ja tens el resultat de «${params.fileName}».`,
+          targetAiTab: 'fitxers',
+        });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : 'Error inesperat en analitzar el fitxer.';
+        setAiSharedState((prev) => ({ ...prev, fileError: message }));
+        notifyAiFinished({
+          title: 'Error analitzant fitxer',
+          body: `No s'ha pogut processar «${params.fileName}».`,
+          targetAiTab: 'fitxers',
+        });
+      } finally {
+        removeAiJob(jobId);
+        setAiSharedState((prev) => ({ ...prev, fileBusy: false }));
+      }
+    })();
+  };
+
   const handleUpdateTask = (updated: StudyTask) => {
     const previous = tasks.find((t) => t.id === updated.id);
     setTasks((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
@@ -395,7 +1415,7 @@ function PiuApuntsShell() {
             : c,
         ),
       );
-      setProfile((prev) => ({ ...prev, points: prev.points + 15 }));
+      handleRewardPoints(15, `Tasca completada: ${updated.title}`);
     }
   };
 
@@ -410,6 +1430,9 @@ function PiuApuntsShell() {
 
   const handleDeleteTask = (id: string) => {
     setTasks((prev) => prev.filter((t) => t.id !== id));
+    if (canSyncCloud && cloudUser) {
+      deleteTaskFromCloud(cloudUser.uid, id).catch(() => {});
+    }
   };
 
   const handleAddEvent = (ev: CalendarEventItem) => {
@@ -421,49 +1444,180 @@ function PiuApuntsShell() {
 
   const handleDeleteEvent = (id: string) => {
     setEvents((prev) => prev.filter((e) => e.id !== id));
+    if (canSyncCloud && cloudUser) {
+      deleteEventFromCloud(cloudUser.uid, id).catch(() => {});
+    }
   };
 
   const handleClaimChallenge = (id: string) => {
     const found = challenges.find((c) => c.id === id);
     if (!found || found.claimed || found.progress < found.goal) return;
     setChallenges((prev) => prev.map((c) => (c.id === id ? { ...c, claimed: true } : c)));
-    handleUpdateProfile({ ...profile, points: profile.points + found.rewardPoints });
+    handleRewardPoints(found.rewardPoints, `Repte: ${found.title}`);
+  };
+
+  const handleClaimDailyBonus = () => {
+    updateProfileSafely((curr) => {
+      const res = claimDailyBonus(curr);
+      return res.ok ? res.profile : curr;
+    });
+  };
+
+  const handleBuyStreakFreeze = () => {
+    updateProfileSafely((curr) => {
+      const res = buyStreakFreeze(curr);
+      return res.ok ? res.profile : curr;
+    });
+  };
+
+  const handleUnlockMascot = (mascotId: MascotId, cost: number): boolean => {
+    let success = false;
+    updateProfileSafely((curr) => {
+      const res = unlockMascotWithPoints(curr, mascotId, cost);
+      success = res.ok;
+      if (!res.ok) return curr;
+      const def = getMascotDef(mascotId);
+      const nextDefaultName = def.id === 'piu' ? 'Piu' : def.name;
+      const isDefaultName = ['Piu', 'Piu (Pollibro)', 'GATIA', 'Borradog', 'PlumaGrafica', 'Waka Paint'].includes(
+        (curr.mascotName || '').trim(),
+      );
+      return {
+        ...res.profile,
+        mascotName: isDefaultName || !curr.mascotName ? nextDefaultName : curr.mascotName,
+      };
+    });
+    return success;
   };
 
   const handleUpdateMascot = (updates: {
+    mascotId?: MascotId;
     mascotName?: string;
     mascotTint?: MascotTint;
+    mascotBlendColor?: string;
+    mascotBlendStrength?: number;
     mascotAccessory?: MascotAccessory;
   }) => {
-    handleUpdateProfile({ ...profile, ...updates });
+    updateProfileSafely((curr) => ({ ...curr, ...updates }));
   };
 
-  const handleSendMessage = (threadId: string, text: string, attachment?: ChatAttachment) => {
+  const handleSaveSharedChallenge = async (ch: ShareableChallenge) => {
+    let synced = false;
+    if (hasCloudSession) {
+      synced = await saveSharedChallengeToCloud(ch).catch(() => false);
+    }
+    const stored: ShareableChallenge = { ...ch, isCloudSynced: synced };
+    setSharedChallenges((prev) => {
+      const rest = prev.filter((item) => item.id !== stored.id);
+      return [stored, ...rest].slice(0, 30);
+    });
+  };
+
+  const handleCreateEmailThread = (thread: ConversationThread) => {
+    setThreads((prev) => {
+      if (prev.some((item) => item.id === thread.id)) return prev;
+      return [thread, ...prev];
+    });
+  };
+
+  const handleSyncCloudMessages = (threadId: string, cloudMsgs: ChatMessage[]) => {
+    if (cloudMsgs.length === 0) return;
+    setThreads((prev) =>
+      prev.map((th) => {
+        if (th.id !== threadId) return th;
+        const map = new Map<string, ChatMessage>();
+        th.messages.forEach((m) => map.set(m.id, m));
+        cloudMsgs.forEach((cm) => map.set(cm.id, cm));
+        return {
+          ...th,
+          messages: Array.from(map.values()).sort(
+            (a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0),
+          ),
+        };
+      }),
+    );
+  };
+
+  const handleSendMessage = (
+    threadId: string,
+    text: string,
+    attachment?: ChatAttachment,
+    extra?: { challengeUrl?: string; challengeTitle?: string },
+  ) => {
     const timeLabel = new Date().toLocaleTimeString('ca-ES', {
       hour: '2-digit',
       minute: '2-digit',
     });
+    const newMessage: ChatMessage = {
+      id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      sender: 'me',
+      senderName: profile.fullName || 'Tu',
+      senderEmail: profile.email || '',
+      text,
+      timestamp: `Avui, ${timeLabel}`,
+      createdAtMs: Date.now(),
+      status: 'delivered',
+      attachment,
+      challengeUrl: extra?.challengeUrl,
+      challengeTitle: extra?.challengeTitle,
+    };
+
+    const targetThread = threads.find((th) => th.id === threadId);
     setThreads((prev) =>
       prev.map((t) =>
         t.id === threadId
           ? {
               ...t,
               unread: 0,
-              messages: [
-                ...t.messages,
-                {
-                  id: `msg-${Date.now()}`,
-                  sender: 'me',
-                  senderName: 'Tu',
-                  text,
-                  timestamp: `Avui, ${timeLabel}`,
-                  attachment,
-                },
-              ],
+              messages: [...t.messages, newMessage],
             }
           : t,
       ),
     );
+
+    if (hasCloudSession && targetThread?.isCloudSynced && targetThread.email && profile.email) {
+      void sendDirectChatMessageToCloud({
+        chatId: threadId,
+        participantEmails: [profile.email, targetThread.email],
+        message: newMessage,
+      });
+    }
+  };
+
+  const handleSendChallengeInChat = (
+    ch: ShareableChallenge,
+    shareUrl: string,
+    targetEmail?: string,
+  ) => {
+    const normalizedTarget = (targetEmail || '').trim().toLowerCase();
+    let destThread = normalizedTarget
+      ? threads.find((th) => (th.email || '').toLowerCase() === normalizedTarget)
+      : threads[0];
+
+    if (!destThread && normalizedTarget) {
+      destThread = {
+        id: makeEmailChatId(profile.email || 'estudiant@piuapunts.cat', normalizedTarget),
+        kind: 'company',
+        name: normalizedTarget.split('@')[0],
+        email: normalizedTarget,
+        subtitle: normalizedTarget,
+        isOnline: true,
+        isCloudSynced: hasCloudSession,
+        unread: 0,
+        messages: [],
+      };
+      handleCreateEmailThread(destThread);
+    }
+
+    if (destThread) {
+      handleSendMessage(
+        destThread.id,
+        `Et repto a «${ch.title}» (${ch.subjectName})! Obre l'enllaç per competir al web o a l'app Android.`,
+        undefined,
+        { challengeUrl: shareUrl, challengeTitle: ch.title },
+      );
+      setChatInitialThreadId(destThread.id);
+      setSection('comunicacio');
+    }
   };
 
   const handleStartSubjectQuiz = (subj: SubjectData) => {
@@ -493,7 +1647,7 @@ function PiuApuntsShell() {
     const nextHistory = [attempt, ...quizHistory];
     setQuizHistory(nextHistory);
     const earned = result.correct * 10 + 15;
-    handleUpdateProfile({ ...profile, points: profile.points + earned });
+    handleRewardPoints(earned, `Test: ${result.topic}`);
     setChallenges((prev) =>
       prev.map((c) =>
         c.id === 'ch-daily-1'
@@ -536,13 +1690,18 @@ function PiuApuntsShell() {
     if (dx > 0 && idx > 0) setSection(MOBILE_TABS[idx - 1]);
   };
 
-  const currentNavLabel = NAV_ITEMS.find((i) => i.id === section)?.label || 'PiuApunts';
+  const currentNavLabel = t.nav[section] || 'PiuApunts';
 
   if (!enteredApp) {
     return (
       <>
         <AuthGate
+          language={settings.language}
+          onChangeLanguage={handleChangeLanguage}
           onGoogleLogin={handleGoogleLogin}
+          onEmailLogin={handleEmailLogin}
+          onEmailRegister={handleEmailRegister}
+          onSendPasswordReset={handleSendPasswordReset}
           onRegisterLocal={handleRegisterLocal}
           onLoginLocal={handleLoginLocal}
           onEnterDemo={() => {
@@ -559,6 +1718,7 @@ function PiuApuntsShell() {
         <AndroidDownloadModal
           open={androidModalOpen}
           downloadUrl={settings.androidDownloadUrl}
+          language={settings.language}
           isMobilePrompt={androidPromptIsMobile}
           onClose={handleCloseAndroidModal}
           onContinueWeb={handleCloseAndroidModal}
@@ -573,8 +1733,12 @@ function PiuApuntsShell() {
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
     >
-      {/* Desktop Sidebar */}
-      <aside className="hidden md:flex fixed inset-y-0 left-0 w-[248px] flex-col border-r border-[var(--piu-border)] bg-[var(--piu-surface)] z-30">
+      {/* Desktop Sidebar (flips automatically in RTL) */}
+      <aside
+        className={`hidden md:flex fixed inset-y-0 w-[248px] flex-col bg-[var(--piu-surface)] z-30 border-[var(--piu-border)] ${
+          isRtl ? 'right-0 border-l' : 'left-0 border-r'
+        }`}
+      >
         <div className="h-16 px-5 flex items-center gap-3 border-b border-[var(--piu-border)] shrink-0">
           <img
             src={MASCOT_ASSETS.icon}
@@ -586,7 +1750,7 @@ function PiuApuntsShell() {
               PiuApunts
             </p>
             <p className="text-[10px] text-[var(--piu-text-muted)] mt-1 truncate">
-              Estudia, avança i guanya
+              {t.tagline}
             </p>
           </div>
         </div>
@@ -607,7 +1771,10 @@ function PiuApuntsShell() {
                 }`}
               >
                 <Icon className="w-4 h-4 shrink-0" />
-                <span className="truncate">{item.label}</span>
+                <span className="truncate flex-1 text-start">{t.nav[item.id]}</span>
+                {item.id === 'estudi-ia' && aiSharedState.activeJobs.length > 0 && (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin text-[#55B8A7] shrink-0" />
+                )}
               </button>
             );
           })}
@@ -623,7 +1790,7 @@ function PiuApuntsShell() {
             className="w-full inline-flex items-center justify-center gap-2 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] py-2 px-3 text-xs font-semibold text-[var(--piu-navy)] hover:bg-[var(--piu-surface-muted)] cursor-pointer whitespace-nowrap"
           >
             <Smartphone className="w-3.5 h-3.5 text-[#55B8A7] shrink-0" />
-            App per a Android
+            {t.androidApp}
           </button>
         </div>
       </aside>
@@ -635,7 +1802,7 @@ function PiuApuntsShell() {
             className="fixed inset-0 bg-black/50"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <div className="relative w-72 max-w-[82vw] bg-[var(--piu-surface)] border-r border-[var(--piu-border)] flex flex-col h-full z-10 shadow-xl">
+          <div className="relative w-72 max-w-[82vw] bg-[var(--piu-surface)] border-e border-[var(--piu-border)] flex flex-col h-full z-10 shadow-xl">
             <div className="h-14 px-4 flex items-center justify-between border-b border-[var(--piu-border)]">
               <div className="flex items-center gap-2.5">
                 <img
@@ -670,7 +1837,7 @@ function PiuApuntsShell() {
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
-                    {item.label}
+                    {t.nav[item.id]}
                   </button>
                 );
               })}
@@ -686,7 +1853,7 @@ function PiuApuntsShell() {
                 className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#F5C84C] text-[#1E2B3B] font-bold text-xs py-2.5 cursor-pointer"
               >
                 <Smartphone className="w-4 h-4" />
-                Descarrega l&apos;app Android
+                {t.downloadAndroid}
               </button>
             </div>
           </div>
@@ -694,7 +1861,11 @@ function PiuApuntsShell() {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 md:ml-[248px] flex flex-col min-w-0 min-h-screen">
+      <div
+        className={`flex-1 flex flex-col min-w-0 min-h-screen ${
+          isRtl ? 'md:mr-[248px]' : 'md:ml-[248px]'
+        }`}
+      >
         {/* Top Bar */}
         <header className="sticky top-0 z-20 h-14 md:h-16 bg-[var(--piu-surface)]/95 backdrop-blur-sm border-b border-[var(--piu-border)] px-4 sm:px-6 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -717,6 +1888,32 @@ function PiuApuntsShell() {
           </div>
 
           <div className="flex items-center gap-2 shrink-0 relative">
+            {aiSharedState.activeJobs.length > 0 && section !== 'estudi-ia' && (
+              <button
+                type="button"
+                onClick={() => navigate('estudi-ia')}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-[#55B8A7]/50 bg-[var(--piu-teal-soft)] px-2.5 py-1.5 text-[11px] font-bold text-[var(--piu-navy)] cursor-pointer whitespace-nowrap"
+              >
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#55B8A7]" />
+                <span className="hidden sm:inline">IA treballant ({aiSharedState.activeJobs.length})</span>
+              </button>
+            )}
+            <div className="inline-flex items-center gap-1 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-2 py-1.5">
+              <Globe className="w-3.5 h-3.5 text-[#55B8A7] shrink-0" />
+              <select
+                aria-label={t.languageLabel}
+                value={settings.language}
+                onChange={(e) => handleChangeLanguage(e.target.value as AppLanguage)}
+                className="bg-transparent text-xs font-semibold text-[var(--piu-navy)] outline-none cursor-pointer max-w-[82px]"
+              >
+                {SUPPORTED_LANGUAGES.map((lang) => (
+                  <option key={lang.code} value={lang.code} className="text-[#1E2B3B] bg-white">
+                    {lang.nativeName}
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <button
               type="button"
               onClick={() => {
@@ -732,24 +1929,31 @@ function PiuApuntsShell() {
             <button
               type="button"
               onClick={() => setNotifOpen((o) => !o)}
-              aria-label="Notificacions"
+              aria-label={t.notifications}
               className="relative p-2 rounded-xl hover:bg-[var(--piu-surface-muted)] cursor-pointer"
             >
               <Bell className="w-5 h-5 text-[var(--piu-navy)]" />
               {unreadNotifs > 0 && (
-                <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-[#D97706]" />
+                <span className="absolute top-1.5 end-1.5 w-2 h-2 rounded-full bg-[#D97706]" />
               )}
             </button>
 
             <button
               type="button"
               onClick={() => navigate('perfil')}
-              aria-label="Obre el perfil"
-              className="inline-flex items-center gap-2 rounded-xl hover:bg-[var(--piu-surface-muted)] pl-2 pr-2.5 py-1.5 cursor-pointer"
+              aria-label={t.openProfile}
+              className="inline-flex items-center gap-2 rounded-xl hover:bg-[var(--piu-surface-muted)] px-2 py-1 cursor-pointer"
             >
-              <span className="w-7 h-7 rounded-lg bg-[#F5C84C] text-[#1E2B3B] font-extrabold text-xs flex items-center justify-center shrink-0">
-                {(profile.fullName || 'P').charAt(0).toUpperCase()}
-              </span>
+              <div className="w-8 h-8 rounded-xl bg-[var(--piu-yellow-soft)] border border-[var(--piu-border)] flex items-center justify-center shrink-0 overflow-hidden">
+                <MascotAvatar
+                  mascotId={profile.mascotId}
+                  tint={profile.mascotTint}
+                  blendColor={profile.mascotBlendColor}
+                  blendStrength={profile.mascotBlendStrength}
+                  size={28}
+                  alt={profile.mascotName}
+                />
+              </div>
               <span className="hidden lg:inline text-xs font-semibold text-[var(--piu-navy)] max-w-[110px] truncate">
                 {profile.fullName.split(' ')[0]}
               </span>
@@ -757,15 +1961,15 @@ function PiuApuntsShell() {
 
             {/* Notification Popover */}
             {notifOpen && (
-              <div className="absolute right-0 top-12 w-80 max-w-[90vw] rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] shadow-xl p-4 z-40 piu-enter">
+              <div className="absolute end-0 top-12 w-80 max-w-[90vw] rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] shadow-xl p-4 z-40 piu-enter">
                 <div className="flex items-center justify-between mb-3">
-                  <p className="text-sm font-bold text-[var(--piu-navy)]">Notificacions</p>
+                  <p className="text-sm font-bold text-[var(--piu-navy)]">{t.notifications}</p>
                   <button
                     type="button"
                     onClick={() => setNotifications((prev) => prev.map((n) => ({ ...n, read: true })))}
                     className="text-[11px] font-semibold text-[#55B8A7] hover:underline cursor-pointer"
                   >
-                    Marca llegides
+                    {t.markRead}
                   </button>
                 </div>
                 <div className="space-y-2 max-h-72 overflow-y-auto">
@@ -773,12 +1977,7 @@ function PiuApuntsShell() {
                     <button
                       key={n.id}
                       type="button"
-                      onClick={() => {
-                        setNotifications((prev) =>
-                          prev.map((item) => (item.id === n.id ? { ...item, read: true } : item)),
-                        );
-                        navigate(n.targetSection);
-                      }}
+                      onClick={() => openNotificationTarget(n)}
                       className={`w-full text-left rounded-xl p-3 border transition-colors cursor-pointer ${
                         n.read
                           ? 'border-transparent hover:bg-[var(--piu-surface-muted)]'
@@ -801,6 +2000,7 @@ function PiuApuntsShell() {
           {section === 'inici' && (
             <HomeView
               profile={profile}
+              language={settings.language}
               subjects={SUBJECTS_DATA}
               tasks={tasks}
               events={events}
@@ -877,23 +2077,58 @@ function PiuApuntsShell() {
           {section === 'estudi-ia' && (
             <AiStudioView
               profile={profile}
+              language={settings.language}
               subjects={SUBJECTS_DATA}
               notes={notes}
+              chatThreads={aiChats}
+              sharedState={aiSharedState}
               initialSubjectId={aiInitialSubjectId}
               initialNoteId={aiInitialNoteId}
+              browserNotificationsEnabled={Boolean(settings.browserNotifications)}
+              onChangeActiveTab={(nextTab) =>
+                setAiSharedState((prev) => ({ ...prev, activeTab: nextTab }))
+              }
+              onChangeActiveThreadId={(nextId) =>
+                setAiSharedState((prev) => ({ ...prev, activeThreadId: nextId }))
+              }
+              onEnableBrowserNotifications={handleEnableBrowserNotifications}
+              onUpsertChatThread={handleUpsertAiChat}
+              onDeleteChatThread={handleDeleteAiChat}
               onSaveGeneratedNote={handleAddNote}
-              onLaunchGeneratedQuiz={(params) => setActiveQuiz(params)}
+              onOpenOrganizedNote={(subjId) => {
+                setNotesFilterSubject(subjId);
+                setSection('apunts');
+              }}
+              onLaunchPendingQuiz={() => {
+                if (!aiSharedState.pendingQuiz) return;
+                setActiveQuiz(aiSharedState.pendingQuiz);
+                setAiSharedState((prev) => ({ ...prev, pendingQuiz: null }));
+              }}
+              onRunChat={handleRunAiChat}
+              onRunTool={handleRunAiTool}
+              onRunResearch={handleRunAiResearch}
+              onRunFileAnalysis={handleRunAiFileAnalysis}
+              onSetFileError={(msg) => setAiSharedState((prev) => ({ ...prev, fileError: msg }))}
+              onSetToolError={(msg) => setAiSharedState((prev) => ({ ...prev, toolError: msg }))}
             />
           )}
 
           {section === 'comunicacio' && (
             <CommunicationView
+              myEmail={profile.email}
+              myName={profile.fullName}
+              hasCloudSession={hasCloudSession}
               threads={threads}
               initialThreadId={chatInitialThreadId}
               onSendMessage={handleSendMessage}
-              onChallengeFriend={(friendName) => {
-                setChallengeFriend(friendName);
+              onCreateEmailThread={handleCreateEmailThread}
+              onSyncCloudMessages={handleSyncCloudMessages}
+              onChallengeFriend={(friendNameOrEmail) => {
+                setChallengeFriend(friendNameOrEmail);
                 setSection('reptes');
+              }}
+              onOpenChallengeUrl={(url) => {
+                void openChallengeFromLocation(url);
               }}
             />
           )}
@@ -904,11 +2139,19 @@ function PiuApuntsShell() {
               subjects={SUBJECTS_DATA}
               challenges={challenges}
               achievements={achievements}
+              sharedChallenges={sharedChallenges}
+              pendingInvitedChallenge={pendingInvitedChallenge}
               preselectedFriend={challengeFriend}
               onClaimChallenge={handleClaimChallenge}
+              onClaimDailyBonus={handleClaimDailyBonus}
+              onBuyStreakFreeze={handleBuyStreakFreeze}
+              onUnlockMascot={handleUnlockMascot}
               onUpdateMascot={handleUpdateMascot}
               onLaunchDailyQuiz={(params) => setActiveQuiz(params)}
-              onAddPoints={(pts) => handleUpdateProfile({ ...profile, points: profile.points + pts })}
+              onRewardPoints={handleRewardPoints}
+              onSaveSharedChallenge={handleSaveSharedChallenge}
+              onSendChallengeInChat={handleSendChallengeInChat}
+              onDismissInvitedChallenge={() => setPendingInvitedChallenge(null)}
             />
           )}
 
@@ -922,6 +2165,7 @@ function PiuApuntsShell() {
           {section === 'perfil' && (
             <ProfileView
               profile={profile}
+              language={settings.language}
               subjects={SUBJECTS_DATA}
               notesCount={notes.length}
               completedTasksCount={tasks.filter((t) => t.status === 'completada').length}
@@ -934,7 +2178,14 @@ function PiuApuntsShell() {
               settings={settings}
               userEmail={profile.email}
               isCloudUser={canSyncCloud}
+              hasCloudSession={hasCloudSession}
+              hasPasswordProvider={providerFlags.hasPassword}
+              isAdmin={isAdmin}
               onUpdateSettings={setSettings}
+              onChangeLanguage={handleChangeLanguage}
+              onChangePassword={handleChangePassword}
+              onSendPasswordReset={handleSendPasswordReset}
+              onSaveAdminApkUrl={handleSaveAdminApkUrl}
               onOpenAndroidModal={() => {
                 setAndroidPromptIsMobile(false);
                 setAndroidModalOpen(true);
@@ -964,16 +2215,55 @@ function PiuApuntsShell() {
               }`}
             >
               <Icon className="w-5 h-5" />
-              <span className="truncate max-w-full px-1">{item.label}</span>
+              <span className="truncate max-w-full px-1">{t.nav[id]}</span>
             </button>
           );
         })}
       </nav>
 
+      {/* Floating Toast Notification for background AI completion */}
+      {toastNotif && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-20 md:bottom-5 end-4 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-2xl border border-[#55B8A7]/60 bg-[var(--piu-surface)] shadow-xl p-4 piu-enter"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-xs font-extrabold text-[var(--piu-navy)] flex items-center gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 text-[#55B8A7] shrink-0" />
+                <span className="truncate">{toastNotif.title}</span>
+              </p>
+              <p className="text-[11px] text-[var(--piu-text-muted)] mt-1 leading-snug">
+                {toastNotif.body}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setToastNotif(null)}
+              aria-label="Tanca avís"
+              className="p-1 rounded-lg hover:bg-[var(--piu-surface-muted)] cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5 text-[var(--piu-text-muted)]" />
+            </button>
+          </div>
+          <div className="flex justify-end mt-2.5">
+            <button
+              type="button"
+              onClick={() => openNotificationTarget(toastNotif)}
+              className="rounded-lg bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] text-[11px] font-bold px-3 py-1.5 cursor-pointer"
+            >
+              Obrir
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Modals */}
       <AndroidDownloadModal
         open={androidModalOpen}
         downloadUrl={settings.androidDownloadUrl}
+        language={settings.language}
         isMobilePrompt={androidPromptIsMobile}
         onClose={handleCloseAndroidModal}
         onContinueWeb={handleCloseAndroidModal}
@@ -986,7 +2276,10 @@ function PiuApuntsShell() {
         subjectId={activeQuiz?.subjectId || ''}
         topic={activeQuiz?.topic || ''}
         questions={activeQuiz?.questions || []}
+        mascotId={profile.mascotId}
         mascotTint={profile.mascotTint}
+        mascotBlendColor={profile.mascotBlendColor}
+        mascotBlendStrength={profile.mascotBlendStrength}
         mascotAccessory={profile.mascotAccessory}
         onClose={() => setActiveQuiz(null)}
         onComplete={handleQuizComplete}

@@ -2,12 +2,14 @@ import { useState } from 'react';
 import { Award, CheckCircle2, Flame, Save, School, Trophy } from 'lucide-react';
 import { CATALUNYA_LOCATIONS, EDUCATION_STAGES } from '../../data/catalunya';
 import { INJUÈ_TEAM, MASCOT_ASSETS, SURVEY_REAL_RESULTS } from '../../data/seedData';
-import type { SubjectData, UserProfile } from '../../types/piu';
+import { getTranslations } from '../../i18n/translations';
+import type { AppLanguage, SubjectData, UserProfile } from '../../types/piu';
 import { calculateLevelInfo } from '../../utils/academicLogic';
 import { MascotAvatar } from '../MascotAvatar';
 
 interface ProfileViewProps {
   profile: UserProfile;
+  language?: AppLanguage;
   subjects: SubjectData[];
   notesCount: number;
   completedTasksCount: number;
@@ -16,15 +18,18 @@ interface ProfileViewProps {
 
 export function ProfileView({
   profile,
+  language = 'ca',
   subjects,
   notesCount,
   completedTasksCount,
   onUpdateProfile,
 }: ProfileViewProps) {
+  const t = getTranslations(language);
   const [fullName, setFullName] = useState(profile.fullName);
   const [stage, setStage] = useState(profile.stage);
   const [course, setCourse] = useState(profile.course);
   const [school, setSchool] = useState(profile.school);
+  const [schoolLocation, setSchoolLocation] = useState(profile.schoolLocation || '');
   const [province, setProvince] = useState(profile.province);
   const [comarca, setComarca] = useState(profile.comarca);
   const [municipality, setMunicipality] = useState(profile.municipality);
@@ -47,6 +52,7 @@ export function ProfileView({
       province,
       comarca,
       municipality,
+      schoolLocation: schoolLocation.trim() || `${municipality}, ${comarca} (${province})`,
       isDemoData: false,
     });
     setSavedMsg('Perfil actualitzat correctament.');
@@ -60,10 +66,14 @@ export function ProfileView({
       {/* Header card */}
       <section className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-5 sm:p-7 flex flex-col sm:flex-row items-center sm:items-start gap-5">
         <MascotAvatar
-          variant="static"
+          mascotId={profile.mascotId}
+          variant="happy"
           tint={profile.mascotTint}
+          blendColor={profile.mascotBlendColor}
+          blendStrength={profile.mascotBlendStrength}
           accessory={profile.mascotAccessory}
-          size={84}
+          size={88}
+          floating
         />
         <div className="flex-1 text-center sm:text-left min-w-0">
           <p className="text-xs font-semibold text-[#55B8A7]">
@@ -76,7 +86,7 @@ export function ProfileView({
             <School className="w-4 h-4 shrink-0" />
             <span>{profile.school}</span>
             <span>·</span>
-            <span>{profile.municipality} ({profile.comarca})</span>
+            <span>{profile.schoolLocation || `${profile.municipality} (${profile.comarca})`}</span>
           </p>
 
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-4 border-t border-[var(--piu-border)] text-left">
@@ -250,6 +260,18 @@ export function ProfileView({
               ))}
             </select>
           </div>
+          <div className="md:col-span-2">
+            <label className="text-xs font-semibold text-[var(--piu-text-muted)] block mb-1">
+              {t.directSchoolLocation}
+            </label>
+            <input
+              type="text"
+              value={schoolLocation}
+              onChange={(e) => setSchoolLocation(e.target.value)}
+              placeholder={t.directSchoolLocationPlaceholder}
+              className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-2 text-sm"
+            />
+          </div>
         </div>
 
         <div className="flex justify-end pt-2">
@@ -258,7 +280,7 @@ export function ProfileView({
             className="inline-flex items-center gap-2 rounded-xl bg-[#F5C84C] text-[#1E2B3B] font-bold text-sm px-5 py-2.5 hover:brightness-95 cursor-pointer"
           >
             <Save className="w-4 h-4" />
-            Desa els canvis
+            {t.saveChanges}
           </button>
         </div>
       </form>

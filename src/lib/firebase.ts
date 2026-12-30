@@ -1,9 +1,24 @@
 import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import {
+  EmailAuthProvider,
+  GoogleAuthProvider,
+  createUserWithEmailAndPassword,
+  getAuth,
+  linkWithCredential,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
+  sendEmailVerification,
+  sendPasswordResetEmail,
+  signInWithEmailAndPassword,
+  signInWithPopup,
+  signOut,
+  updatePassword,
+  type User,
+} from 'firebase/auth';
 import {
   getFirestore,
   doc,
-  getDocFromServer,
+  getDoc,
   setDoc,
   serverTimestamp,
   collection,
@@ -12,12 +27,39 @@ import {
   where,
   limit,
   deleteDoc,
+  onSnapshot,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
-import type { CalendarEventItem, StudyNote, StudyTask, UserProfile } from '../types/piu';
+import type {
+  AiChatMessage,
+  AiChatThread,
+  AppLanguage,
+  CalendarEventItem,
+  ChatMessage,
+  MascotAccessory,
+  MascotId,
+  MascotTint,
+  PlanId,
+  ShareableChallenge,
+  StudyNote,
+  StudyTask,
+  UserProfile,
+} from '../types/piu';
 
-const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const ADMIN_EMAIL = 'androneogamer@gmail.com';
+
+// Shared Firebase project with the PiuApunts Android app (same Google UID & Firestore DB)
+export const SHARED_FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyDcv_CvJ78rK7dhwOw5B5Y3MiDW5WYCSk0',
+  authDomain: 'gen-lang-client-0559161837.firebaseapp.com',
+  projectId: 'gen-lang-client-0559161837',
+  storageBucket: 'gen-lang-client-0559161837.firebasestorage.app',
+  messagingSenderId: '731604882257',
+  appId: '1:731604882257:web:9891d8bff9c7900c2cb970',
+  firestoreDatabaseId: 'ai-studio-android-piuapunt-3a263cda-a828-47a8-b91e-11bee29aa2b0',
+};
+
+const app = initializeApp(SHARED_FIREBASE_CONFIG);
+export const db = getFirestore(app, SHARED_FIREBASE_CONFIG.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
 
@@ -73,18 +115,122 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+function logOptionalSyncWarning(operationType: OperationType, path: string, error: unknown): void {
+  const message = error instanceof Error ? error.message : String(error);
+  console.warn(`Firestore optional sync skipped (${operationType} ${path}):`, message);
+}
+
 export async function testConnection(): Promise<void> {
-  try {
-    await getDocFromServer(doc(db, 'test', 'connection'));
-  } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error("Revisa la configuració de la base de dades: el client està fora de línia.");
-    }
-  }
+  // No-op: avoid probing unconfigured /test/connection on the shared Android ruleset
 }
 
 export async function signInWithGoogle() {
   return signInWithPopup(auth, googleProvider);
+}
+
+export function getAuthProviderFlags(user: User | null): {
+  hasPassword: boolean;
+  hasGoogle: boolean;
+} {
+  if (!user) return { hasPassword: false, hasGoogle: false };
+  const ids = new Set(user.providerData.map((p) => p.providerId));
+  return {
+    hasPassword: ids.has('password'),
+    hasGoogle: ids.has('google.com'),
+  };
+}
+
+export function mapAuthErrorMessage(error: unknown): string {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code || '')
+      : '';
+  switch (code) {
+    case 'auth/invalid-credential':
+    case 'auth/wrong-password':
+      return 'La contrasenya actual o les credencials no són correctes.';
+    case 'auth/user-not-found':
+      return "No s'ha trobat cap compte de PiuApunts amb aquest correu.";
+    case 'auth/email-already-in-use':
+      return 'Ja existeix un compte registrat amb aquest correu.';
+    case 'auth/weak-password':
+      return 'La contrasenya ha de tenir almenys 8 caràcters.';
+    case 'auth/invalid-email':
+      return 'El format del correu electrònic no és vàlid.';
+    case 'auth/too-many-requests':
+      return 'Massa intents seguits. Espera uns minuts i torna-ho a provar.';
+    case 'auth/requires-recent-login':
+      return 'Per seguretat, torna a iniciar sessió abans de canviar la contrasenya.';
+    case 'auth/provider-already-linked':
+      return 'Aquest compte ja té una contrasenya vinculada.';
+    case 'auth/operation-not-allowed':
+      return "L'accés amb correu i contrasenya no està activat encara a Firebase Console (Authentication → Sign-in method).";
+    case 'auth/network-request-failed':
+      return 'No hi ha connexió amb el servidor d’autenticació.';
+    default:
+      return error instanceof Error && error.message
+        ? error.message
+        : "No s'ha pogut completar l'operació de seguretat.";
+  }
+}
+
+export async function signInWithEmail(email: string, password: string) {
+  return signInWithEmailAndPassword(auth, email.trim(), password);
+}
+
+export async function registerWithEmail(email: string, password: string) {
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
+  await sendEmailVerification(cred.user).catch(() => {});
+  return cred;
+}
+
+export async function sendFirebasePasswordReset(email: string): Promise<void> {
+  const trimmed = email.trim();
+  if (!trimmed) {
+    throw new Error('Introdueix el teu correu electrònic.');
+  }
+  await sendPasswordResetEmail(auth, trimmed);
+}
+
+export async function changeFirebasePassword(params: {
+  currentPassword: string;
+  newPassword: string;
+}): Promise<'updated' | 'linked'> {
+  const user = auth.currentUser;
+  if (!user || !user.email) {
+    throw new Error('Has d’iniciar sessió per canviar la contrasenya.');
+  }
+  if (params.newPassword.length < 8) {
+    throw new Error('La contrasenya nova ha de tenir almenys 8 caràcters.');
+  }
+  const { hasPassword } = getAuthProviderFlags(user);
+  if (hasPassword) {
+    if (!params.currentPassword) {
+      throw new Error('Introdueix la teva contrasenya actual.');
+    }
+    const cred = EmailAuthProvider.credential(user.email, params.currentPassword);
+    await reauthenticateWithCredential(user, cred);
+    await updatePassword(user, params.newPassword);
+    return 'updated';
+  }
+
+  // Google-only account: link an email/password credential securely
+  const cred = EmailAuthProvider.credential(user.email, params.newPassword);
+  try {
+    await linkWithCredential(user, cred);
+    return 'linked';
+  } catch (error) {
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error
+        ? String((error as { code?: unknown }).code || '')
+        : '';
+    if (code === 'auth/requires-recent-login') {
+      await reauthenticateWithPopup(user, googleProvider);
+      await linkWithCredential(user, cred);
+      return 'linked';
+    }
+    throw error;
+  }
 }
 
 export async function signOutFirebase() {
@@ -96,47 +242,281 @@ function safeDocId(id: string): string {
   return cleaned || `id_${Date.now()}`;
 }
 
-export async function syncProfileToCloud(uid: string, profile: UserProfile): Promise<void> {
-  const path = `users/${uid}/private/profile`;
-  try {
-    await setDoc(doc(db, 'users', uid, 'private', 'profile'), {
-      ownerId: uid,
-      email: profile.email.slice(0, 160),
-      fullName: profile.fullName.slice(0, 120) || 'Estudiant',
-      course: profile.course.slice(0, 60) || "4t d'ESO",
-      stage: profile.stage.slice(0, 60) || 'ESO',
-      school: profile.school.slice(0, 160) || 'Institut Salvador Vilaseca',
-      region: profile.region.slice(0, 80),
-      province: profile.province.slice(0, 80),
-      comarca: profile.comarca.slice(0, 80),
-      municipality: profile.municipality.slice(0, 100),
-      streak: Math.max(0, Math.floor(profile.streak)),
-      points: Math.max(0, Math.floor(profile.points)),
-      planId: profile.planId,
-      updatedAt: serverTimestamp(),
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+function toIsoString(raw: unknown): string {
+  if (raw && typeof (raw as { toDate?: unknown }).toDate === 'function') {
+    try {
+      return (raw as { toDate: () => Date }).toDate().toISOString();
+    } catch {
+      return new Date().toISOString();
+    }
   }
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    return new Date(raw).toISOString();
+  }
+  if (typeof raw === 'string' && raw.trim()) {
+    const parsed = Date.parse(raw);
+    if (!Number.isNaN(parsed)) return new Date(parsed).toISOString();
+  }
+  return new Date().toISOString();
+}
+
+function readFirstString(data: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = data[key];
+    if (typeof value === 'string' && value.trim()) return value.trim();
+  }
+  return undefined;
+}
+
+function readFirstNumber(data: Record<string, unknown>, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const value = data[key];
+    if (typeof value === 'number' && Number.isFinite(value)) return value;
+  }
+  return undefined;
+}
+
+const VALID_LANGUAGES = new Set<AppLanguage>(['ca', 'va', 'es', 'gl', 'eu', 'oc', 'en', 'pt', 'ar']);
+const VALID_TINTS = new Set<MascotTint>(['groc', 'blanc', 'blau', 'rosa', 'menta']);
+const VALID_MASCOT_IDS = new Set<MascotId>(['piu', 'gatia', 'borradog', 'plumagrafica', 'wakapaint']);
+const VALID_ACCESSORIES = new Set<MascotAccessory>(['cap', 'ulleres', 'corbata', 'gorra', 'brillantor']);
+const VALID_PLANS = new Set<PlanId>(['closca', 'pollet', 'gall', 'familiar', 'centres']);
+
+function mapRawProfileDoc(data: Record<string, unknown>): Partial<UserProfile> {
+  const out: Partial<UserProfile> = {
+    isDemoData: false,
+  };
+  const fullName = readFirstString(data, ['fullName', 'displayName', 'name']);
+  const email = readFirstString(data, ['email']);
+  const course = readFirstString(data, ['course', 'grade']);
+  const stage = readFirstString(data, ['stage', 'educationStage']);
+  const school = readFirstString(data, ['school', 'schoolName']);
+  const schoolLocation = readFirstString(data, ['schoolLocation', 'location']);
+  const mascotName = readFirstString(data, ['mascotName', 'petName']);
+  const rawLang = readFirstString(data, ['language', 'lang']);
+  const rawTint = readFirstString(data, ['mascotTint']);
+  const rawAccessory = readFirstString(data, ['mascotAccessory']);
+  const rawPlan = readFirstString(data, ['planId', 'plan']);
+  const streak = readFirstNumber(data, ['streak', 'currentStreak']);
+  const points = readFirstNumber(data, ['points', 'xp', 'totalPoints']);
+
+  if (fullName) out.fullName = fullName;
+  if (email) out.email = email;
+  if (course) out.course = course;
+  if (stage) out.stage = stage;
+  if (school) out.school = school;
+  if (typeof data.region === 'string') out.region = data.region;
+  if (typeof data.province === 'string') out.province = data.province;
+  if (typeof data.comarca === 'string') out.comarca = data.comarca;
+  if (typeof data.municipality === 'string') out.municipality = data.municipality;
+  if (schoolLocation !== undefined) out.schoolLocation = schoolLocation;
+  if (mascotName) out.mascotName = mascotName;
+  if (rawTint && VALID_TINTS.has(rawTint as MascotTint)) {
+    out.mascotTint = rawTint as MascotTint;
+  }
+  if (rawAccessory && VALID_ACCESSORIES.has(rawAccessory as MascotAccessory)) {
+    out.mascotAccessory = rawAccessory as MascotAccessory;
+  }
+  if (rawLang && VALID_LANGUAGES.has(rawLang as AppLanguage)) {
+    out.language = rawLang as AppLanguage;
+  }
+  if (Array.isArray(data.subjects)) {
+    out.subjects = data.subjects.map(String).slice(0, 16);
+  }
+  if (streak !== undefined) out.streak = Math.max(0, Math.floor(streak));
+  if (points !== undefined) out.points = Math.max(0, Math.floor(points));
+  if (rawPlan && VALID_PLANS.has(rawPlan as PlanId)) {
+    out.planId = rawPlan as PlanId;
+  }
+  const rawMascotId = readFirstString(data, ['mascotId']);
+  if (rawMascotId && VALID_MASCOT_IDS.has(rawMascotId as MascotId)) {
+    out.mascotId = rawMascotId as MascotId;
+  }
+  const rawBlendColor = readFirstString(data, ['mascotBlendColor']);
+  if (rawBlendColor && /^#[0-9a-fA-F]{6}$/.test(rawBlendColor)) {
+    out.mascotBlendColor = rawBlendColor.toUpperCase();
+  }
+  const rawBlendStrength = readFirstNumber(data, ['mascotBlendStrength']);
+  if (rawBlendStrength !== undefined) {
+    out.mascotBlendStrength = Math.max(0, Math.min(100, Math.round(rawBlendStrength)));
+  }
+  if (Array.isArray(data.unlockedMascots)) {
+    const validList = data.unlockedMascots
+      .map(String)
+      .filter((id): id is MascotId => VALID_MASCOT_IDS.has(id as MascotId));
+    if (validList.length > 0) out.unlockedMascots = validList;
+  }
+  const spendable = readFirstNumber(data, ['spendablePoints']);
+  if (spendable !== undefined) out.spendablePoints = Math.max(0, Math.floor(spendable));
+  const freezes = readFirstNumber(data, ['streakFreezes']);
+  if (freezes !== undefined) out.streakFreezes = Math.max(0, Math.min(3, Math.floor(freezes)));
+  const lastClaim = readFirstString(data, ['lastDailyClaimDate']);
+  if (lastClaim) out.lastDailyClaimDate = lastClaim;
+  return out;
+}
+
+export async function syncProfileToCloud(uid: string, profile: UserProfile): Promise<void> {
+  const safeLang: AppLanguage =
+    profile.language && VALID_LANGUAGES.has(profile.language) ? profile.language : 'ca';
+  const safeTint: MascotTint = VALID_TINTS.has(profile.mascotTint) ? profile.mascotTint : 'groc';
+  const safeAccessory: MascotAccessory = VALID_ACCESSORIES.has(profile.mascotAccessory)
+    ? profile.mascotAccessory
+    : 'cap';
+  const safePlan: PlanId = VALID_PLANS.has(profile.planId) ? profile.planId : 'closca';
+  const safeSubjects = Array.isArray(profile.subjects)
+    ? profile.subjects.map((s) => String(s).slice(0, 64)).slice(0, 16)
+    : [];
+  const safeName = (profile.fullName || '').slice(0, 120) || 'Estudiant';
+  const safeSchool = (profile.school || '').slice(0, 160) || 'Institut Salvador Vilaseca';
+  const safeLocation = (profile.schoolLocation || '').slice(0, 220);
+  const safeCourse = (profile.course || '').slice(0, 60) || "4t d'ESO";
+  const safeStage = (profile.stage || '').slice(0, 60) || 'ESO';
+  const safeMascotName = (profile.mascotName || '').slice(0, 60) || 'Piu';
+  const safeStreak = Math.max(0, Math.min(10000, Math.floor(profile.streak || 0)));
+  const safePoints = Math.max(0, Math.min(10000000, Math.floor(profile.points || 0)));
+
+  const userPath = `users/${uid}`;
+  try {
+    await setDoc(
+      doc(db, 'users', uid),
+      {
+        uid,
+        ownerId: uid,
+        email: (profile.email || '').slice(0, 160),
+        fullName: safeName,
+        displayName: safeName,
+        course: safeCourse,
+        stage: safeStage,
+        school: safeSchool,
+        region: (profile.region || '').slice(0, 80),
+        province: (profile.province || '').slice(0, 80),
+        comarca: (profile.comarca || '').slice(0, 80),
+        municipality: (profile.municipality || '').slice(0, 100),
+        schoolLocation: safeLocation,
+        mascotId: profile.mascotId && VALID_MASCOT_IDS.has(profile.mascotId) ? profile.mascotId : 'piu',
+        mascotName: safeMascotName,
+        mascotTint: safeTint,
+        mascotBlendColor:
+          profile.mascotBlendColor && /^#[0-9a-fA-F]{6}$/.test(profile.mascotBlendColor)
+            ? profile.mascotBlendColor.toUpperCase()
+            : '#FFFFFF',
+        mascotBlendStrength:
+          typeof profile.mascotBlendStrength === 'number'
+            ? Math.max(0, Math.min(100, Math.round(profile.mascotBlendStrength)))
+            : 85,
+        unlockedMascots: Array.isArray(profile.unlockedMascots)
+          ? profile.unlockedMascots.filter((id) => VALID_MASCOT_IDS.has(id))
+          : ['piu'],
+        mascotAccessory: safeAccessory,
+        language: safeLang,
+        subjects: safeSubjects,
+        streak: safeStreak,
+        streakFreezes: Math.max(0, Math.min(3, Math.floor(profile.streakFreezes || 0))),
+        points: safePoints,
+        spendablePoints: Math.max(
+          0,
+          Math.min(10000000, Math.floor(profile.spendablePoints ?? safePoints)),
+        ),
+        lastDailyClaimDate: profile.lastDailyClaimDate || '',
+        xp: safePoints,
+        planId: safePlan,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.WRITE, userPath, error);
+  }
+
+  // Best-effort sync to shared publicProfiles/{uid}
+  const publicPath = `publicProfiles/${uid}`;
+  try {
+    await setDoc(
+      doc(db, 'publicProfiles', uid),
+      {
+        uid,
+        email: (profile.email || '').trim().toLowerCase().slice(0, 160),
+        displayName: safeName,
+        fullName: safeName,
+        school: safeSchool,
+        schoolLocation: safeLocation,
+        course: safeCourse,
+        stage: safeStage,
+        mascotId: profile.mascotId && VALID_MASCOT_IDS.has(profile.mascotId) ? profile.mascotId : 'piu',
+        mascotName: safeMascotName,
+        mascotTint: safeTint,
+        mascotBlendColor:
+          profile.mascotBlendColor && /^#[0-9a-fA-F]{6}$/.test(profile.mascotBlendColor)
+            ? profile.mascotBlendColor.toUpperCase()
+            : '#FFFFFF',
+        mascotAccessory: safeAccessory,
+        streak: safeStreak,
+        points: safePoints,
+        xp: safePoints,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.WRITE, publicPath, error);
+  }
+}
+
+export async function loadCloudProfileStatus(
+  uid: string,
+): Promise<{ status: 'found' | 'missing' | 'error'; profile: Partial<UserProfile> | null }> {
+  let hadError = false;
+  const userPath = `users/${uid}`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid));
+    if (snap.exists()) {
+      return { status: 'found', profile: mapRawProfileDoc(snap.data() as Record<string, unknown>) };
+    }
+  } catch (error) {
+    hadError = true;
+    logOptionalSyncWarning(OperationType.GET, userPath, error);
+  }
+
+  // Fallback for any legacy web profile document under users/{uid}/private/profile
+  const legacyPath = `users/${uid}/private/profile`;
+  try {
+    const snap = await getDoc(doc(db, 'users', uid, 'private', 'profile'));
+    if (snap.exists()) {
+      return { status: 'found', profile: mapRawProfileDoc(snap.data() as Record<string, unknown>) };
+    }
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.GET, legacyPath, error);
+  }
+
+  return { status: hadError ? 'error' : 'missing', profile: null };
+}
+
+export async function loadCloudProfile(uid: string): Promise<Partial<UserProfile> | null> {
+  const result = await loadCloudProfileStatus(uid);
+  return result.profile;
 }
 
 export async function syncNoteToCloud(uid: string, note: StudyNote): Promise<void> {
   const noteId = safeDocId(note.id);
   const path = `users/${uid}/notes/${noteId}`;
   try {
-    await setDoc(doc(db, 'users', uid, 'notes', noteId), {
-      ownerId: uid,
-      title: note.title.slice(0, 160),
-      subjectId: safeDocId(note.subjectId).slice(0, 64),
-      topic: note.topic.slice(0, 120),
-      fileType: note.fileType,
-      content: note.content.slice(0, 12000),
-      sourceLabel: note.sourceLabel.slice(0, 160),
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(
+      doc(db, 'users', uid, 'notes', noteId),
+      {
+        ownerId: uid,
+        title: note.title.slice(0, 160),
+        subjectId: safeDocId(note.subjectId).slice(0, 64),
+        topic: note.topic.slice(0, 120),
+        fileType: note.fileType,
+        content: note.content.slice(0, 12000),
+        sourceLabel: note.sourceLabel.slice(0, 160),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    logOptionalSyncWarning(OperationType.WRITE, path, error);
   }
 }
 
@@ -146,7 +526,7 @@ export async function deleteNoteFromCloud(uid: string, noteId: string): Promise<
   try {
     await deleteDoc(doc(db, 'users', uid, 'notes', safeId));
   } catch (error) {
-    handleFirestoreError(error, OperationType.DELETE, path);
+    logOptionalSyncWarning(OperationType.DELETE, path, error);
   }
 }
 
@@ -154,18 +534,22 @@ export async function syncTaskToCloud(uid: string, task: StudyTask): Promise<voi
   const taskId = safeDocId(task.id);
   const path = `users/${uid}/tasks/${taskId}`;
   try {
-    await setDoc(doc(db, 'users', uid, 'tasks', taskId), {
-      ownerId: uid,
-      title: task.title.slice(0, 160),
-      subjectId: safeDocId(task.subjectId).slice(0, 64),
-      description: (task.description || '').slice(0, 1000),
-      dueDate: task.dueDate.slice(0, 32),
-      priority: task.priority,
-      status: task.status,
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(
+      doc(db, 'users', uid, 'tasks', taskId),
+      {
+        ownerId: uid,
+        title: task.title.slice(0, 160),
+        subjectId: safeDocId(task.subjectId).slice(0, 64),
+        description: (task.description || '').slice(0, 1000),
+        dueDate: task.dueDate.slice(0, 32),
+        priority: task.priority,
+        status: task.status,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    logOptionalSyncWarning(OperationType.WRITE, path, error);
   }
 }
 
@@ -173,25 +557,29 @@ export async function syncEventToCloud(uid: string, ev: CalendarEventItem): Prom
   const eventId = safeDocId(ev.id);
   const path = `users/${uid}/events/${eventId}`;
   try {
-    await setDoc(doc(db, 'users', uid, 'events', eventId), {
-      ownerId: uid,
-      title: ev.title.slice(0, 140),
-      subjectId: safeDocId(ev.subjectId).slice(0, 64),
-      date: ev.date.slice(0, 20),
-      time: (ev.time || '').slice(0, 12),
-      kind: ev.kind,
-      notes: (ev.notes || '').slice(0, 500),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(
+      doc(db, 'users', uid, 'events', eventId),
+      {
+        ownerId: uid,
+        title: ev.title.slice(0, 140),
+        subjectId: safeDocId(ev.subjectId).slice(0, 64),
+        date: ev.date.slice(0, 20),
+        time: (ev.time || '').slice(0, 12),
+        kind: ev.kind,
+        notes: (ev.notes || '').slice(0, 500),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, path);
+    logOptionalSyncWarning(OperationType.WRITE, path, error);
   }
 }
 
 export async function loadCloudNotes(uid: string): Promise<StudyNote[]> {
   const path = `users/${uid}/notes`;
   try {
-    const q = query(collection(db, 'users', uid, 'notes'), where('ownerId', '==', uid), limit(50));
+    const q = query(collection(db, 'users', uid, 'notes'), limit(50));
     const snap = await getDocs(q);
     return snap.docs.map((d) => {
       const data = d.data();
@@ -203,11 +591,531 @@ export async function loadCloudNotes(uid: string): Promise<StudyNote[]> {
         fileType: (data.fileType || 'txt') as StudyNote['fileType'],
         content: String(data.content || ''),
         sourceLabel: String(data.sourceLabel || 'Núvol'),
-        uploadedAt: new Date().toISOString().slice(0, 10),
+        uploadedAt: toIsoString(data.updatedAt || data.createdAt).slice(0, 10),
         aiExtractable: true,
       };
     });
   } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+    logOptionalSyncWarning(OperationType.LIST, path, error);
+    return [];
   }
 }
+
+export async function deleteTaskFromCloud(uid: string, taskId: string): Promise<void> {
+  const safeId = safeDocId(taskId);
+  const path = `users/${uid}/tasks/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'tasks', safeId));
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.DELETE, path, error);
+  }
+}
+
+export async function loadCloudTasks(uid: string): Promise<StudyTask[]> {
+  const path = `users/${uid}/tasks`;
+  try {
+    const q = query(collection(db, 'users', uid, 'tasks'), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        title: String(data.title || ''),
+        subjectId: String(data.subjectId || 'matematiques'),
+        description: String(data.description || ''),
+        dueDate: String(data.dueDate || new Date().toISOString().slice(0, 10)),
+        priority: (data.priority || 'mitjana') as StudyTask['priority'],
+        status: (data.status || 'pendent') as StudyTask['status'],
+      };
+    });
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.LIST, path, error);
+    return [];
+  }
+}
+
+export async function deleteEventFromCloud(uid: string, eventId: string): Promise<void> {
+  const safeId = safeDocId(eventId);
+  const path = `users/${uid}/events/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'events', safeId));
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.DELETE, path, error);
+  }
+}
+
+export async function loadCloudEvents(uid: string): Promise<CalendarEventItem[]> {
+  const path = `users/${uid}/events`;
+  try {
+    const q = query(collection(db, 'users', uid, 'events'), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      return {
+        id: d.id,
+        title: String(data.title || ''),
+        subjectId: String(data.subjectId || 'matematiques'),
+        date: String(data.date || new Date().toISOString().slice(0, 10)),
+        time: String(data.time || ''),
+        kind: (data.kind || 'estudi') as CalendarEventItem['kind'],
+        notes: String(data.notes || ''),
+      };
+    });
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.LIST, path, error);
+    return [];
+  }
+}
+
+function clampSerializedMessages(messages: AiChatMessage[]): { json: string; count: number } {
+  const trimmed = messages.slice(-60);
+  let start = 0;
+  while (start < trimmed.length) {
+    const slice = trimmed.slice(start);
+    const json = JSON.stringify(slice);
+    if (json.length <= 58000) {
+      return { json, count: slice.length };
+    }
+    start += 1;
+  }
+  return { json: '[]', count: 0 };
+}
+
+export async function syncAiChatToCloud(uid: string, thread: AiChatThread): Promise<void> {
+  const chatId = safeDocId(thread.id);
+  const safeTitle = (thread.title || 'Conversa').slice(0, 140);
+  const safeSubject = safeDocId(thread.subjectId || 'matematiques').slice(0, 64);
+  const safeTopic = (thread.topic || 'General').slice(0, 120);
+
+  // 1) Mirror recent messages into Android's secured users/{uid}/aiMessages subcollection
+  const messagesToMirror = thread.messages.slice(-8);
+  await Promise.all(
+    messagesToMirror.map(async (msg, idx) => {
+      const rawId = msg.id || `${chatId}_${Date.now()}_${idx}`;
+      const msgId = safeDocId(`${chatId}_${rawId}`);
+      const msgPath = `users/${uid}/aiMessages/${msgId}`;
+      const safeText = String(msg.text || '').slice(0, 8000);
+      try {
+        await setDoc(
+          doc(db, 'users', uid, 'aiMessages', msgId),
+          {
+            uid,
+            ownerId: uid,
+            threadId: chatId,
+            threadTitle: safeTitle,
+            subjectId: safeSubject,
+            topic: safeTopic,
+            role: msg.role === 'user' ? 'user' : 'assistant',
+            text: safeText,
+            content: safeText,
+            createdAt: msg.timestamp || new Date().toISOString(),
+            timestamp: msg.timestamp || new Date().toISOString(),
+            updatedAt: serverTimestamp(),
+          },
+          { merge: true },
+        );
+      } catch (error) {
+        logOptionalSyncWarning(OperationType.WRITE, msgPath, error);
+      }
+    }),
+  );
+
+  // 2) Best-effort thread snapshot in users/{uid}/aiChats/{chatId}
+  const chatPath = `users/${uid}/aiChats/${chatId}`;
+  try {
+    const { json, count } = clampSerializedMessages(thread.messages);
+    await setDoc(
+      doc(db, 'users', uid, 'aiChats', chatId),
+      {
+        ownerId: uid,
+        title: safeTitle,
+        subjectId: safeSubject,
+        topic: safeTopic,
+        messagesJson: json,
+        messageCount: Math.max(0, Math.min(500, count)),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.WRITE, chatPath, error);
+  }
+}
+
+export async function deleteAiChatFromCloud(uid: string, chatId: string): Promise<void> {
+  const safeId = safeDocId(chatId);
+  const chatPath = `users/${uid}/aiChats/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'aiChats', safeId));
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.DELETE, chatPath, error);
+  }
+
+  const msgsPath = `users/${uid}/aiMessages`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'aiMessages'),
+      where('threadId', '==', safeId),
+      limit(100),
+    );
+    const snap = await getDocs(q);
+    await Promise.all(
+      snap.docs.map((d) => deleteDoc(doc(db, 'users', uid, 'aiMessages', d.id)).catch(() => {})),
+    );
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.DELETE, msgsPath, error);
+  }
+}
+
+export async function loadCloudAiChats(uid: string): Promise<AiChatThread[]> {
+  const threadMap = new Map<string, AiChatThread>();
+
+  // 1) Read Android's secured users/{uid}/aiMessages subcollection and group into threads
+  const messagesPath = `users/${uid}/aiMessages`;
+  try {
+    const q = query(collection(db, 'users', uid, 'aiMessages'), limit(200));
+    const snap = await getDocs(q);
+    const grouped = new Map<
+      string,
+      {
+        title: string;
+        subjectId: string;
+        topic: string;
+        messages: AiChatMessage[];
+        updatedAt: string;
+      }
+    >();
+
+    snap.docs.forEach((d) => {
+      const data = d.data() as Record<string, unknown>;
+      const text = readFirstString(data, ['text', 'content', 'message']) || '';
+      if (!text) return;
+      const subjectId = readFirstString(data, ['subjectId', 'subject']) || 'matematiques';
+      const topic = readFirstString(data, ['topic']) || 'General';
+      const threadId = safeDocId(
+        readFirstString(data, ['threadId', 'chatId']) || `${subjectId}_${topic}`,
+      );
+      const title = readFirstString(data, ['threadTitle', 'title']) || topic || 'Conversa';
+      const roleRaw = (readFirstString(data, ['role', 'sender']) || 'assistant').toLowerCase();
+      const role: AiChatMessage['role'] =
+        roleRaw === 'user' || roleRaw === 'student' ? 'user' : 'assistant';
+      const timestamp = toIsoString(data.timestamp || data.createdAt || data.updatedAt);
+
+      const current = grouped.get(threadId) || {
+        title,
+        subjectId,
+        topic,
+        messages: [],
+        updatedAt: timestamp,
+      };
+      current.messages.push({
+        id: d.id,
+        role,
+        text,
+        timestamp,
+      });
+      if (timestamp.localeCompare(current.updatedAt) > 0) {
+        current.updatedAt = timestamp;
+      }
+      grouped.set(threadId, current);
+    });
+
+    grouped.forEach((val, key) => {
+      val.messages.sort((a, b) => a.timestamp.localeCompare(b.timestamp));
+      threadMap.set(key, {
+        id: key,
+        title: val.title,
+        subjectId: val.subjectId,
+        topic: val.topic,
+        messages: val.messages,
+        updatedAt: val.updatedAt,
+      });
+    });
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.LIST, messagesPath, error);
+  }
+
+  // 2) Best-effort merge with web thread snapshots in users/{uid}/aiChats
+  const chatsPath = `users/${uid}/aiChats`;
+  try {
+    const q = query(collection(db, 'users', uid, 'aiChats'), limit(50));
+    const snap = await getDocs(q);
+    snap.docs.forEach((d) => {
+      const data = d.data();
+      let messages: AiChatMessage[] = [];
+      if (typeof data.messagesJson === 'string') {
+        try {
+          const parsed = JSON.parse(data.messagesJson);
+          if (Array.isArray(parsed)) messages = parsed as AiChatMessage[];
+        } catch {
+          messages = [];
+        }
+      }
+      const iso = toIsoString(data.updatedAt);
+      const existing = threadMap.get(d.id);
+      if (!existing || messages.length >= existing.messages.length) {
+        threadMap.set(d.id, {
+          id: d.id,
+          title: String(data.title || existing?.title || 'Conversa'),
+          subjectId: String(data.subjectId || existing?.subjectId || 'matematiques'),
+          topic: String(data.topic || existing?.topic || 'General'),
+          messages: messages.length > 0 ? messages : existing?.messages || [],
+          updatedAt: iso,
+        });
+      }
+    });
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.LIST, chatsPath, error);
+  }
+
+  return Array.from(threadMap.values()).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function fetchRemoteAndroidApkUrl(): Promise<string | null> {
+  try {
+    const snap = await getDoc(doc(db, 'appConfig', 'android'));
+    if (!snap.exists()) return null;
+    const url = snap.data()?.downloadUrl;
+    if (typeof url === 'string' && /^https?:\/\/.+/.test(url.trim())) {
+      return url.trim();
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveRemoteAndroidApkUrl(downloadUrl: string): Promise<void> {
+  const path = 'appConfig/android';
+  const currentUser = auth.currentUser;
+  if (
+    !currentUser ||
+    !currentUser.emailVerified ||
+    currentUser.email?.toLowerCase() !== ADMIN_EMAIL
+  ) {
+    throw new Error('Només el compte administrador verificat pot actualitzar aquest enllaç.');
+  }
+  const trimmed = downloadUrl.trim();
+  if (!/^https?:\/\/.+/.test(trimmed) || trimmed.length > 1000) {
+    throw new Error("L'enllaç ha de començar per https:// o http://.");
+  }
+  try {
+    await setDoc(
+      doc(db, 'appConfig', 'android'),
+      {
+        downloadUrl: trimmed,
+        updatedBy: currentUser.email,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    if (message.includes('permission-denied') || message.includes('Missing or insufficient permissions')) {
+      throw new Error(
+        `No s'ha pogut desar a Firestore (${SHARED_FIREBASE_CONFIG.projectId}): falta la regla per a /appConfig/android (només escribible per ${ADMIN_EMAIL}).`,
+      );
+    }
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+// --- Shared Challenges Sync (challenges/{challengeId}) ---
+export async function saveSharedChallengeToCloud(challenge: ShareableChallenge): Promise<boolean> {
+  const chId = safeDocId(challenge.id);
+  const path = `challenges/${chId}`;
+  try {
+    await setDoc(
+      doc(db, 'challenges', chId),
+      {
+        ...challenge,
+        id: chId,
+        creatorEmail: (challenge.creatorEmail || '').trim().toLowerCase(),
+        opponentEmail: (challenge.opponentEmail || '').trim().toLowerCase(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+    return true;
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.WRITE, path, error);
+    return false;
+  }
+}
+
+export async function loadSharedChallengeFromCloud(
+  challengeId: string,
+): Promise<ShareableChallenge | null> {
+  const chId = safeDocId(challengeId);
+  const path = `challenges/${chId}`;
+  try {
+    const snap = await getDoc(doc(db, 'challenges', chId));
+    if (!snap.exists()) return null;
+    const d = snap.data() as Record<string, unknown>;
+    if (!Array.isArray(d.questions) || d.questions.length === 0) return null;
+    return {
+      id: chId,
+      title: String(d.title || 'Repte de PiuApunts'),
+      subjectId: String(d.subjectId || 'matematiques'),
+      subjectName: String(d.subjectName || 'Matemàtiques'),
+      topic: String(d.topic || 'General'),
+      creatorName: String(d.creatorName || 'Estudiant'),
+      creatorEmail: String(d.creatorEmail || ''),
+      creatorMascotId: (VALID_MASCOT_IDS.has(String(d.creatorMascotId) as MascotId)
+        ? d.creatorMascotId
+        : 'piu') as MascotId,
+      creatorBlendColor: String(d.creatorBlendColor || '#FFFFFF'),
+      creatorScore: typeof d.creatorScore === 'number' ? d.creatorScore : null,
+      creatorTimeSec: typeof d.creatorTimeSec === 'number' ? d.creatorTimeSec : null,
+      opponentName: d.opponentName ? String(d.opponentName) : undefined,
+      opponentEmail: d.opponentEmail ? String(d.opponentEmail) : undefined,
+      opponentMascotId: VALID_MASCOT_IDS.has(String(d.opponentMascotId) as MascotId)
+        ? (d.opponentMascotId as MascotId)
+        : undefined,
+      opponentBlendColor: d.opponentBlendColor ? String(d.opponentBlendColor) : undefined,
+      opponentScore: typeof d.opponentScore === 'number' ? d.opponentScore : null,
+      opponentTimeSec: typeof d.opponentTimeSec === 'number' ? d.opponentTimeSec : null,
+      questions: d.questions as ShareableChallenge['questions'],
+      createdAt: toIsoString(d.createdAt || d.updatedAt),
+      status: d.status === 'completed' ? 'completed' : 'open',
+      isCloudSynced: true,
+    };
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.GET, path, error);
+    return null;
+  }
+}
+
+// --- Email-based Direct Messaging (WhatsApp-style via publicProfiles + chats/{chatId}) ---
+export interface FoundPublicProfile {
+  uid: string;
+  email: string;
+  displayName: string;
+  school: string;
+  course: string;
+  mascotId: MascotId;
+  mascotBlendColor: string;
+  streak: number;
+  points: number;
+}
+
+export async function findPublicProfileByEmail(
+  rawEmail: string,
+): Promise<FoundPublicProfile | null> {
+  const email = rawEmail.trim().toLowerCase();
+  if (!email) return null;
+  const path = 'publicProfiles';
+  try {
+    const q = query(collection(db, 'publicProfiles'), where('email', '==', email), limit(1));
+    const snap = await getDocs(q);
+    if (snap.empty) return null;
+    const d = snap.docs[0].data() as Record<string, unknown>;
+    return {
+      uid: snap.docs[0].id,
+      email,
+      displayName: readFirstString(d, ['displayName', 'fullName', 'name']) || email.split('@')[0],
+      school: readFirstString(d, ['school']) || 'PiuApunts',
+      course: readFirstString(d, ['course']) || '',
+      mascotId: (VALID_MASCOT_IDS.has(String(d.mascotId) as MascotId) ? d.mascotId : 'piu') as MascotId,
+      mascotBlendColor: String(d.mascotBlendColor || '#FFFFFF'),
+      streak: readFirstNumber(d, ['streak']) || 0,
+      points: readFirstNumber(d, ['points', 'xp']) || 0,
+    };
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.LIST, path, error);
+    return null;
+  }
+}
+
+export async function sendDirectChatMessageToCloud(params: {
+  chatId: string;
+  participantEmails: string[];
+  message: ChatMessage;
+}): Promise<boolean> {
+  const chatId = safeDocId(params.chatId);
+  const msgId = safeDocId(params.message.id);
+  const chatPath = `chats/${chatId}`;
+  try {
+    const emails = Array.from(
+      new Set(params.participantEmails.map((e) => e.trim().toLowerCase()).filter(Boolean)),
+    );
+    await setDoc(
+      doc(db, 'chats', chatId),
+      {
+        id: chatId,
+        participants: emails,
+        lastMessageText: params.message.text.slice(0, 240),
+        lastSenderEmail: (params.message.senderEmail || '').trim().toLowerCase(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+    await setDoc(
+      doc(db, 'chats', chatId, 'messages', msgId),
+      {
+        id: msgId,
+        senderEmail: (params.message.senderEmail || '').trim().toLowerCase(),
+        senderName: params.message.senderName.slice(0, 80),
+        text: params.message.text.slice(0, 4000),
+        timestamp: params.message.timestamp,
+        createdAtMs: params.message.createdAtMs || Date.now(),
+        challengeUrl: params.message.challengeUrl || '',
+        challengeTitle: params.message.challengeTitle || '',
+        attachment: params.message.attachment || null,
+        createdAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+    return true;
+  } catch (error) {
+    logOptionalSyncWarning(OperationType.WRITE, chatPath, error);
+    return false;
+  }
+}
+
+export function subscribeDirectChatMessages(
+  chatId: string,
+  myEmail: string,
+  onMessages: (msgs: ChatMessage[]) => void,
+): () => void {
+  const safeId = safeDocId(chatId);
+  const normalizedMe = myEmail.trim().toLowerCase();
+  try {
+    const colRef = collection(db, 'chats', safeId, 'messages');
+    const q = query(colRef, limit(100));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const mapped: ChatMessage[] = snap.docs
+          .map((d) => {
+            const data = d.data() as Record<string, unknown>;
+            const senderEmail = String(data.senderEmail || '').trim().toLowerCase();
+            return {
+              id: d.id,
+              sender: (senderEmail && senderEmail === normalizedMe ? 'me' : 'other') as 'me' | 'other',
+              senderName: String(data.senderName || senderEmail.split('@')[0] || 'Contacte'),
+              senderEmail,
+              text: String(data.text || ''),
+              timestamp: String(data.timestamp || ''),
+              createdAtMs: typeof data.createdAtMs === 'number' ? data.createdAtMs : 0,
+              status: 'read' as const,
+              challengeUrl: data.challengeUrl ? String(data.challengeUrl) : undefined,
+              challengeTitle: data.challengeTitle ? String(data.challengeTitle) : undefined,
+              attachment:
+                data.attachment && typeof data.attachment === 'object'
+                  ? (data.attachment as ChatMessage['attachment'])
+                  : undefined,
+            };
+          })
+          .sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
+        onMessages(mapped);
+      },
+      (err) => {
+        logOptionalSyncWarning(OperationType.LIST, `chats/${safeId}/messages`, err);
+      },
+    );
+  } catch {
+    return () => {};
+  }
+}
+

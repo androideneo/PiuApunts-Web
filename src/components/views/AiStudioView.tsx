@@ -1,19 +1,33 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  BellRing,
   BookOpen,
   ExternalLink,
   FileAudio,
   FileText,
+  FolderOpen,
   Globe,
+  History,
   Loader2,
+  Paperclip,
+  Plus,
   RotateCw,
   Save,
   Send,
   Sparkles,
+  Trash2,
   Upload,
+  X,
 } from 'lucide-react';
+import { getAiThinkingPhrases, getMascotDef } from '../../data/mascots';
+import { getLanguageMeta, getTranslations } from '../../i18n/translations';
 import type {
+  AiBackgroundJob,
   AiChatMessage,
+  AiChatThread,
+  AiFlashcard,
+  AiStudioTab,
+  AppLanguage,
   QuizQuestion,
   StudyNote,
   SubjectData,
@@ -21,26 +35,97 @@ import type {
 } from '../../types/piu';
 import { MascotAvatar } from '../MascotAvatar';
 import { RichText } from '../RichText';
+import { TypingText } from '../TypingText';
 
-interface AiStudioViewProps {
-  profile: UserProfile;
-  subjects: SubjectData[];
-  notes: StudyNote[];
-  initialSubjectId?: string;
-  initialNoteId?: string;
-  onSaveGeneratedNote: (note: StudyNote) => void;
-  onLaunchGeneratedQuiz: (params: {
+export interface AiStudioSharedState {
+  activeTab: AiStudioTab;
+  activeThreadId: string | null;
+  busyChatThreadIds: string[];
+  toolBusy: string | null;
+  toolError: string;
+  generatedTitle: string;
+  generatedText: string;
+  generatedCards: AiFlashcard[];
+  pendingQuiz: {
     title: string;
     subjectId: string;
     subjectName: string;
     topic: string;
     questions: QuizQuestion[];
-  }) => void;
+  } | null;
+  researchBusy: boolean;
+  researchError: string;
+  researchReport: string;
+  researchCitations: Array<{ title: string; url: string }>;
+  researchModeNote: string;
+  fileBusy: boolean;
+  fileError: string;
+  fileResult: string;
+  fileResultName: string;
+  activeJobs: AiBackgroundJob[];
 }
 
-interface Flashcard {
-  front: string;
-  back: string;
+interface AiStudioViewProps {
+  profile: UserProfile;
+  language: AppLanguage;
+  subjects: SubjectData[];
+  notes: StudyNote[];
+  chatThreads: AiChatThread[];
+  sharedState: AiStudioSharedState;
+  initialSubjectId?: string;
+  initialNoteId?: string;
+  browserNotificationsEnabled: boolean;
+  onChangeActiveTab: (tab: AiStudioTab) => void;
+  onChangeActiveThreadId: (threadId: string | null) => void;
+  onEnableBrowserNotifications: () => Promise<void>;
+  onUpsertChatThread: (thread: AiChatThread) => void;
+  onDeleteChatThread: (chatId: string) => void;
+  onSaveGeneratedNote: (note: StudyNote) => void;
+  onOpenOrganizedNote?: (subjectId: string) => void;
+  onLaunchPendingQuiz: () => void;
+  onRunChat: (params: {
+    threadId: string;
+    subjectId: string;
+    subjectName: string;
+    topic: string;
+    title: string;
+    prompt: string;
+    baseHistory: AiChatMessage[];
+    thinkingLevel: 'low' | 'medium' | 'high';
+    selectedNotes: Array<{ title: string; topic: string; content: string }>;
+    languageName: string;
+    attachment?: {
+      fileName: string;
+      mimeType: string;
+      base64Data: string;
+    };
+  }) => void;
+  onRunTool: (params: {
+    tool: 'resum' | 'esquema' | 'mapa' | 'targetes' | 'test';
+    subjectId: string;
+    subjectName: string;
+    subjectShortName: string;
+    topic: string;
+    difficulty: string;
+    sourceTitle: string;
+    sourceContent: string;
+    languageName: string;
+  }) => void;
+  onRunResearch: (params: {
+    topic: string;
+    subjectName: string;
+    languageName: string;
+  }) => void;
+  onRunFileAnalysis: (params: {
+    fileName: string;
+    mimeType: string;
+    base64Data: string;
+    isAudio: boolean;
+    prompt?: string;
+    subjectName: string;
+  }) => void;
+  onSetFileError: (msg: string) => void;
+  onSetToolError: (msg: string) => void;
 }
 
 function fileToBase64(file: File): Promise<string> {
@@ -56,60 +141,126 @@ function fileToBase64(file: File): Promise<string> {
   });
 }
 
+function makeWelcomeMessage(): AiChatMessage {
+  return {
+    id: 'welcome-ai',
+    role: 'assistant',
+    text: `Hola! Sóc l'assistent d'**Estudi IA de PiuApunts**. Selecciona els teus apunts i pregunta'm qualsevol dubte: et respondré pas a pas en l'idioma que hagis triat.`,
+    timestamp: 'Ara',
+    modelLabel: 'Equilibrat',
+  };
+}
+
 export function AiStudioView({
   profile,
+  language,
   subjects,
   notes,
+  chatThreads,
+  sharedState,
   initialSubjectId,
   initialNoteId,
+  browserNotificationsEnabled,
+  onChangeActiveTab,
+  onChangeActiveThreadId,
+  onEnableBrowserNotifications,
+  onUpsertChatThread,
+  onDeleteChatThread,
   onSaveGeneratedNote,
-  onLaunchGeneratedQuiz,
+  onOpenOrganizedNote,
+  onLaunchPendingQuiz,
+  onRunChat,
+  onRunTool,
+  onRunResearch,
+  onRunFileAnalysis,
+  onSetFileError,
+  onSetToolError,
 }: AiStudioViewProps) {
-  const [tab, setTab] = useState<'xat' | 'eines' | 'recerca' | 'fitxers'>('xat');
-  const [subjectId, setSubjectId] = useState(initialSubjectId || subjects[0]?.id || 'matematiques');
+  const t = getTranslations(language);
+  const langMeta = getLanguageMeta(language);
+  const {
+    activeTab: tab,
+    activeThreadId,
+    busyChatThreadIds,
+    toolBusy,
+    toolError,
+    generatedTitle,
+    generatedText,
+    generatedCards,
+    pendingQuiz,
+    researchBusy,
+    researchError,
+    researchReport,
+    researchCitations,
+    researchModeNote,
+    fileBusy,
+    fileError,
+    fileResult,
+    fileResultName,
+    activeJobs,
+  } = sharedState;
+
+  const activeThread = activeThreadId
+    ? chatThreads.find((th) => th.id === activeThreadId) || null
+    : chatThreads[0] || null;
+  const resolvedThreadId = activeThread?.id || activeThreadId;
+
+  const [subjectId, setSubjectId] = useState(
+    initialSubjectId || activeThread?.subjectId || subjects[0]?.id || 'matematiques',
+  );
+  const [historyFilterSubject, setHistoryFilterSubject] = useState<string>('totes');
+  const [threadTopic, setThreadTopic] = useState<string>(() => activeThread?.topic || '');
   const [selectedNoteIds, setSelectedNoteIds] = useState<string[]>(() =>
     initialNoteId ? [initialNoteId] : notes[0] ? [notes[0].id] : [],
   );
   const [thinkingLevel, setThinkingLevel] = useState<'low' | 'medium' | 'high'>('medium');
 
-  // Chat state
+  // Local UI-only states (inputs, direct attachment, thinking phrase rotation)
   const [chatInput, setChatInput] = useState('');
-  const [chatBusy, setChatBusy] = useState(false);
-  const [messages, setMessages] = useState<AiChatMessage[]>([
-    {
-      id: 'welcome-ai',
-      role: 'assistant',
-      text: `Hola! Sóc l'assistent d'**Estudi IA de PiuApunts**. Selecciona els teus apunts a l'esquerra i pregunta'm qualsevol dubte: et respondré en català, pas a pas i prioritzant els teus materials de classe.`,
-      timestamp: 'Ara',
-      modelLabel: 'Equilibrat',
-    },
-  ]);
-  const chatEndRef = useRef<HTMLDivElement | null>(null);
-
-  // Study tools state
-  const [toolBusy, setToolBusy] = useState<string | null>(null);
-  const [toolError, setToolError] = useState('');
-  const [generatedTitle, setGeneratedTitle] = useState('');
-  const [generatedText, setGeneratedText] = useState('');
-  const [generatedCards, setGeneratedCards] = useState<Flashcard[]>([]);
+  const [chatAttachment, setChatAttachment] = useState<{
+    fileName: string;
+    mimeType: string;
+    base64Data: string;
+    sizeLabel: string;
+  } | null>(null);
+  const [chatAttachError, setChatAttachError] = useState('');
+  const [chatDragging, setChatDragging] = useState(false);
+  const [thinkingPhraseIdx, setThinkingPhraseIdx] = useState(0);
+  const [finishedTypingIds, setFinishedTypingIds] = useState<Record<string, boolean>>({});
   const [flippedMap, setFlippedMap] = useState<Record<number, boolean>>({});
   const [savedFeedback, setSavedFeedback] = useState('');
-
-  // Grounded web research state
   const [researchTopic, setResearchTopic] = useState('');
-  const [researchBusy, setResearchBusy] = useState(false);
-  const [researchError, setResearchError] = useState('');
-  const [researchReport, setResearchReport] = useState('');
-  const [researchCitations, setResearchCitations] = useState<Array<{ title: string; url: string }>>([]);
-  const [researchModeNote, setResearchModeNote] = useState('');
-
-  // File / audio analysis state
-  const fileRef = useRef<HTMLInputElement | null>(null);
   const [filePrompt, setFilePrompt] = useState('');
-  const [fileBusy, setFileBusy] = useState(false);
-  const [fileError, setFileError] = useState('');
-  const [fileResult, setFileResult] = useState('');
-  const [fileResultName, setFileResultName] = useState('');
+  const [notifPerm, setNotifPerm] = useState<string>(() =>
+    typeof window !== 'undefined' && 'Notification' in window
+      ? Notification.permission
+      : 'unsupported',
+  );
+
+  const chatEndRef = useRef<HTMLDivElement | null>(null);
+  const fileRef = useRef<HTMLInputElement | null>(null);
+  const chatFileRef = useRef<HTMLInputElement | null>(null);
+
+  const mascotDef = getMascotDef(profile.mascotId);
+  const displayMascotName = profile.mascotName || mascotDef.name;
+  const thinkingPhrases = getAiThinkingPhrases(language, displayMascotName);
+
+  const messages: AiChatMessage[] =
+    activeThread && activeThread.messages.length > 0
+      ? activeThread.messages
+      : [makeWelcomeMessage()];
+  const currentChatBusy = resolvedThreadId ? busyChatThreadIds.includes(resolvedThreadId) : false;
+
+  useEffect(() => {
+    if (!currentChatBusy) {
+      setThinkingPhraseIdx(0);
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setThinkingPhraseIdx((idx) => (idx + 1) % thinkingPhrases.length);
+    }, 2400);
+    return () => window.clearInterval(timer);
+  }, [currentChatBusy, thinkingPhrases.length]);
 
   useEffect(() => {
     if (initialSubjectId) setSubjectId(initialSubjectId);
@@ -117,16 +268,65 @@ export function AiStudioView({
 
   useEffect(() => {
     if (initialNoteId) {
-      setSelectedNoteIds((prev) => (prev.includes(initialNoteId) ? prev : [initialNoteId, ...prev.slice(0, 4)]));
+      setSelectedNoteIds((prev) =>
+        prev.includes(initialNoteId) ? prev : [initialNoteId, ...prev.slice(0, 4)],
+      );
     }
   }, [initialNoteId]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, chatBusy]);
+  }, [messages.length, currentChatBusy, resolvedThreadId]);
+
+  useEffect(() => {
+    setFlippedMap({});
+  }, [generatedTitle, generatedCards.length]);
 
   const activeSubject = subjects.find((s) => s.id === subjectId) || subjects[0];
   const selectedNotes = notes.filter((n) => selectedNoteIds.includes(n.id));
+  const filteredThreads = [...chatThreads]
+    .filter((th) => historyFilterSubject === 'totes' || th.subjectId === historyFilterSubject)
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+
+  const startNewChat = () => {
+    const newId = `chat-${Date.now()}`;
+    const welcome = makeWelcomeMessage();
+    const cleanTopic = selectedNotes[0]?.topic || activeSubject?.topics[0]?.title || 'General';
+    const newThread: AiChatThread = {
+      id: newId,
+      title: `${activeSubject?.shortName || 'Estudi'} · ${cleanTopic}`.slice(0, 80),
+      subjectId,
+      topic: cleanTopic,
+      messages: [welcome],
+      updatedAt: new Date().toISOString(),
+    };
+    onUpsertChatThread(newThread);
+    onChangeActiveThreadId(newId);
+    setThreadTopic(cleanTopic);
+    onChangeActiveTab('xat');
+  };
+
+  const openChatThread = (thread: AiChatThread) => {
+    onChangeActiveThreadId(thread.id);
+    setSubjectId(thread.subjectId);
+    setThreadTopic(thread.topic);
+    onChangeActiveTab('xat');
+  };
+
+  const handleDeleteThread = (chatId: string) => {
+    onDeleteChatThread(chatId);
+    if (resolvedThreadId === chatId) {
+      const next = chatThreads.find((th) => th.id !== chatId) || null;
+      if (next) {
+        onChangeActiveThreadId(next.id);
+        setSubjectId(next.subjectId);
+        setThreadTopic(next.topic);
+      } else {
+        onChangeActiveThreadId(null);
+        setThreadTopic('');
+      }
+    }
+  };
 
   const toggleNote = (id: string) => {
     setSelectedNoteIds((prev) =>
@@ -138,85 +338,101 @@ export function AiStudioView({
     );
   };
 
-  const handleSendChat = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    const prompt = chatInput.trim();
-    if (!prompt || chatBusy) return;
-
-    const userMsg: AiChatMessage = {
-      id: `u-${Date.now()}`,
-      role: 'user',
-      text: prompt,
-      timestamp: new Date().toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit' }),
-    };
-
-    const nextHistory = [...messages, userMsg];
-    setMessages(nextHistory);
-    setChatInput('');
-    setChatBusy(true);
-
+  const attachFileToChat = async (file: File) => {
+    setChatAttachError('');
+    if (file.size > 8 * 1024 * 1024) {
+      setChatAttachError('El fitxer supera el màxim de 8 MB.');
+      return;
+    }
+    const allowed = [
+      'application/pdf',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+      'text/plain',
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+    ];
+    const mimeType =
+      file.type ||
+      (file.name.toLowerCase().endsWith('.txt') || file.name.toLowerCase().endsWith('.md')
+        ? 'text/plain'
+        : file.name.toLowerCase().endsWith('.pdf')
+          ? 'application/pdf'
+          : '');
+    if (!allowed.includes(mimeType)) {
+      setChatAttachError('Format compatible: PDF, DOCX, TXT, PNG, JPG o WEBP.');
+      return;
+    }
     try {
-      const resp = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          messages: nextHistory
-            .filter((m) => !m.isError)
-            .slice(-16)
-            .map((m) => ({ role: m.role, text: m.text })),
-          subject: activeSubject?.name || 'General',
-          course: profile.course,
-          thinkingLevel,
-          selectedNotes: selectedNotes.map((n) => ({
-            title: n.title,
-            topic: n.topic,
-            content: n.content.slice(0, 6000),
-          })),
-        }),
+      const base64Data = await fileToBase64(file);
+      const kb = Math.max(1, Math.round(file.size / 1024));
+      setChatAttachment({
+        fileName: file.name,
+        mimeType,
+        base64Data,
+        sizeLabel: kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`,
       });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `err-${Date.now()}`,
-            role: 'assistant',
-            text: data.error || "No s'ha pogut obtenir resposta ara mateix.",
-            timestamp: new Date().toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit' }),
-            isError: true,
-          },
-        ]);
-        return;
-      }
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `a-${Date.now()}`,
-          role: 'assistant',
-          text: data.reply,
-          timestamp: new Date().toLocaleTimeString('ca-ES', { hour: '2-digit', minute: '2-digit' }),
-          sources: data.sources || [],
-          modelLabel: data.modelLabel,
-        },
-      ]);
     } catch {
-      setMessages((prev) => [
-        ...prev,
-        {
-          id: `err-${Date.now()}`,
-          role: 'assistant',
-          text: "No hi ha connexió amb el servidor d'Estudi IA. Torna-ho a provar en uns segons.",
-          timestamp: 'Ara',
-          isError: true,
-        },
-      ]);
-    } finally {
-      setChatBusy(false);
+      setChatAttachError("No s'ha pogut llegir el fitxer.");
     }
   };
 
-  const handleGenerateTool = async (tool: 'resum' | 'esquema' | 'mapa' | 'targetes' | 'test') => {
-    setToolError('');
+  const handleSendChat = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    const typedPrompt = chatInput.trim();
+    if ((!typedPrompt && !chatAttachment) || currentChatBusy) return;
+    const prompt =
+      typedPrompt ||
+      `Analitza i resumeix aquest fitxer adjunt («${chatAttachment?.fileName}») i organitza'l per matèria i tema.`;
+
+    const currentThreadId = resolvedThreadId || `chat-${Date.now()}`;
+    const existing = chatThreads.find((th) => th.id === currentThreadId);
+    const resolvedTopic =
+      threadTopic.trim() || existing?.topic || selectedNotes[0]?.topic || 'General';
+    const baseHistory = existing?.messages?.length ? existing.messages : [makeWelcomeMessage()];
+    const existingUserCount = baseHistory.filter((m) => m.role === 'user').length;
+    const title =
+      existing && existingUserCount > 0
+        ? existing.title
+        : (chatAttachment ? chatAttachment.fileName : prompt).slice(0, 60) ||
+          `${activeSubject?.shortName || 'Xat'} · ${resolvedTopic}`;
+
+    const pendingAttach = chatAttachment
+      ? {
+          fileName: chatAttachment.fileName,
+          mimeType: chatAttachment.mimeType,
+          base64Data: chatAttachment.base64Data,
+        }
+      : undefined;
+
+    onChangeActiveThreadId(currentThreadId);
+    setChatInput('');
+    setChatAttachment(null);
+    setChatAttachError('');
+
+    onRunChat({
+      threadId: currentThreadId,
+      subjectId,
+      subjectName: activeSubject?.name || 'General',
+      topic: resolvedTopic,
+      title,
+      prompt,
+      baseHistory,
+      thinkingLevel,
+      selectedNotes: selectedNotes.map((n) => ({
+        title: n.title,
+        topic: n.topic,
+        content: n.content.slice(0, 6000),
+      })),
+      languageName: langMeta.aiName,
+      attachment: pendingAttach,
+    });
+  };
+
+  const handleGenerateTool = (tool: 'resum' | 'esquema' | 'mapa' | 'targetes' | 'test') => {
+    onSetToolError('');
     setSavedFeedback('');
     const sourceContent =
       selectedNotes.length > 0
@@ -228,72 +444,30 @@ export function AiStudioView({
         : activeSubject?.summary.title || 'Resum de referència';
 
     if (sourceContent.trim().length < 10) {
-      setToolError('Selecciona almenys un apunt amb contingut per generar aquest material.');
+      onSetToolError('Selecciona almenys un apunt amb contingut per generar aquest material.');
       return;
     }
 
-    setToolBusy(tool);
-    try {
-      const resp = await fetch('/api/ai/generate-resource', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          tool,
-          subject: activeSubject?.name || 'General',
-          topic: selectedNotes[0]?.topic || activeSubject?.topics[0]?.title || 'General',
-          course: profile.course,
-          difficulty: thinkingLevel === 'low' ? 'senzill' : thinkingLevel === 'high' ? 'avançat' : 'estàndard',
-          sourceTitle,
-          sourceContent: sourceContent.slice(0, 11000),
-        }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setToolError(data.error || "No s'ha pogut generar el recurs.");
-        return;
-      }
-
-      if (tool === 'targetes') {
-        setGeneratedTitle(data.data?.title || `Targetes de ${activeSubject?.shortName}`);
-        setGeneratedCards(Array.isArray(data.data?.cards) ? data.data.cards : []);
-        setGeneratedText('');
-        setFlippedMap({});
-      } else if (tool === 'test') {
-        const rawQuestions = Array.isArray(data.data?.questions) ? data.data.questions : [];
-        if (rawQuestions.length === 0) {
-          setToolError("No s'han pogut crear les preguntes del test.");
-          return;
-        }
-        onLaunchGeneratedQuiz({
-          title: data.data?.title || `Test generat: ${activeSubject?.shortName}`,
-          subjectId: activeSubject?.id || 'matematiques',
-          subjectName: activeSubject?.name || 'General',
-          topic: selectedNotes[0]?.topic || 'Repàs dels teus apunts',
-          questions: rawQuestions.map((q: Partial<QuizQuestion>, idx: number) => ({
-            id: `ai-q-${Date.now()}-${idx}`,
-            question: String(q.question || ''),
-            options: Array.isArray(q.options) ? q.options.slice(0, 4).map(String) : [],
-            correctIndex: typeof q.correctIndex === 'number' ? Math.max(0, Math.min(3, q.correctIndex)) : 0,
-            explanation: String(q.explanation || ''),
-            concept: String(q.concept || 'Concepte clau'),
-          })),
-        });
-      } else {
-        setGeneratedCards([]);
-        setGeneratedTitle(data.title || 'Recurs generat');
-        setGeneratedText(data.content || '');
-      }
-    } catch {
-      setToolError("Error de connexió amb el servidor d'Estudi IA.");
-    } finally {
-      setToolBusy(null);
-    }
+    onRunTool({
+      tool,
+      subjectId: activeSubject?.id || 'matematiques',
+      subjectName: activeSubject?.name || 'General',
+      subjectShortName: activeSubject?.shortName || 'Estudi',
+      topic: selectedNotes[0]?.topic || activeSubject?.topics[0]?.title || 'General',
+      difficulty:
+        thinkingLevel === 'low' ? 'senzill' : thinkingLevel === 'high' ? 'avançat' : 'estàndard',
+      sourceTitle,
+      sourceContent: sourceContent.slice(0, 11000),
+      languageName: langMeta.aiName,
+    });
   };
 
   const handleSaveGenerated = () => {
     const content =
       generatedText ||
-      generatedCards.map((c, i) => `**Targeta ${i + 1}:** ${c.front}\n- Resposta: ${c.back}`).join('\n\n');
+      generatedCards
+        .map((c, i) => `**Targeta ${i + 1}:** ${c.front}\n- Resposta: ${c.back}`)
+        .join('\n\n');
     if (!content) return;
     onSaveGeneratedNote({
       id: `note-ai-${Date.now()}`,
@@ -310,92 +484,51 @@ export function AiStudioView({
     setTimeout(() => setSavedFeedback(''), 3500);
   };
 
-  const handleResearch = async (e: React.FormEvent) => {
+  const handleResearch = (e: React.FormEvent) => {
     e.preventDefault();
     if (researchTopic.trim().length < 3 || researchBusy) return;
-    setResearchBusy(true);
-    setResearchError('');
-    setResearchReport('');
-    setResearchCitations([]);
-    try {
-      const resp = await fetch('/api/ai/research', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          topic: researchTopic.trim(),
-          subject: activeSubject?.name || 'General',
-          course: profile.course,
-        }),
-      });
-      const data = await resp.json();
-      if (!resp.ok) {
-        setResearchError(data.error || "No s'ha pogut completar la recerca.");
-        return;
-      }
-      setResearchReport(data.report || '');
-      setResearchCitations(Array.isArray(data.citations) ? data.citations : []);
-      setResearchModeNote(data.modeNote || '');
-    } catch {
-      setResearchError('Error de connexió amb el servidor de recerca.');
-    } finally {
-      setResearchBusy(false);
-    }
+    onRunResearch({
+      topic: researchTopic.trim(),
+      subjectName: activeSubject?.name || 'General',
+      languageName: langMeta.aiName,
+    });
   };
 
   const handleFileAnalyze = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (file.size > 8 * 1024 * 1024) {
-      setFileError('El fitxer supera el màxim de 8 MB.');
+      onSetFileError('El fitxer supera el màxim de 8 MB.');
       e.target.value = '';
       return;
     }
 
-    setFileBusy(true);
-    setFileError('');
-    setFileResult('');
-    setFileResultName(file.name);
-
     try {
       const base64 = await fileToBase64(file);
-      if (file.type.startsWith('audio/')) {
-        const resp = await fetch('/api/ai/transcribe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            base64Audio: base64,
-            mimeType: file.type,
-            fileName: file.name,
-          }),
-        });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || "Error en transcriure l'àudio.");
-        setFileResult(data.transcript || '');
-      } else {
-        const resp = await fetch('/api/ai/analyze-file', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            fileName: file.name,
-            mimeType: file.type || 'application/octet-stream',
-            base64Data: base64,
-            prompt: filePrompt.trim() || undefined,
-            subject: activeSubject?.name,
-          }),
-        });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || "Error en analitzar el fitxer.");
-        setFileResult(data.analysis || '');
-      }
+      onRunFileAnalysis({
+        fileName: file.name,
+        mimeType: file.type || 'application/octet-stream',
+        base64Data: base64,
+        isAudio: file.type.startsWith('audio/'),
+        prompt: filePrompt.trim() || undefined,
+        subjectName: activeSubject?.name || 'General',
+      });
     } catch (err) {
-      setFileError(err instanceof Error ? err.message : 'Error inesperat en analitzar el fitxer.');
+      onSetFileError(err instanceof Error ? err.message : 'Error inesperat en llegir el fitxer.');
     } finally {
-      setFileBusy(false);
       e.target.value = '';
     }
   };
 
-  const isLoadingAny = chatBusy || Boolean(toolBusy) || researchBusy || fileBusy;
+  const handleAskNotifPerm = async () => {
+    await onEnableBrowserNotifications();
+    if (typeof window !== 'undefined' && 'Notification' in window) {
+      setNotifPerm(Notification.permission);
+    }
+  };
+
+  const isLoadingAny =
+    activeJobs.length > 0 || busyChatThreadIds.length > 0 || Boolean(toolBusy) || researchBusy || fileBusy;
 
   return (
     <div className="space-y-5 piu-enter">
@@ -403,28 +536,32 @@ export function AiStudioView({
       <div className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-center gap-4">
           <MascotAvatar
-            variant={isLoadingAny ? 'thinking' : 'happy'}
+            mascotId={profile.mascotId}
+            variant={isLoadingAny ? 'writing' : 'happy'}
             tint={profile.mascotTint}
+            blendColor={profile.mascotBlendColor}
+            blendStrength={profile.mascotBlendStrength}
             accessory={profile.mascotAccessory}
-            size={60}
-            alt={`Assistent Estudi IA amb ${profile.mascotName}`}
+            size={62}
+            floating={!isLoadingAny}
+            alt={`Assistent Estudi IA amb ${displayMascotName}`}
           />
           <div>
             <h1 className="text-xl sm:text-2xl font-extrabold text-[var(--piu-navy)]">
-              Estudi IA de PiuApunts
+              {t.aiTitle}
             </h1>
             <p className="text-xs sm:text-sm text-[var(--piu-text-muted)] mt-0.5">
-              Treballa sobre els teus apunts en català, pas a pas i al teu nivell ({profile.course}).
+              {langMeta.nativeName} · {profile.course}
             </p>
           </div>
         </div>
 
         <div className="flex items-center gap-1 border-b md:border-b-0 border-[var(--piu-border)] overflow-x-auto">
           {[
-            { id: 'xat' as const, label: 'Assistent', icon: Sparkles },
-            { id: 'eines' as const, label: 'Eines d’estudi', icon: BookOpen },
-            { id: 'recerca' as const, label: 'Recerca web', icon: Globe },
-            { id: 'fitxers' as const, label: 'Fitxers i àudio', icon: FileAudio },
+            { id: 'xat' as const, label: 'Assistent', icon: Sparkles, busy: busyChatThreadIds.length > 0 },
+            { id: 'eines' as const, label: 'Eines d’estudi', icon: BookOpen, busy: Boolean(toolBusy) },
+            { id: 'recerca' as const, label: 'Recerca web', icon: Globe, busy: researchBusy },
+            { id: 'fitxers' as const, label: 'Fitxers i àudio', icon: FileAudio, busy: fileBusy },
           ].map((item) => {
             const Icon = item.icon;
             const active = tab === item.id;
@@ -432,20 +569,46 @@ export function AiStudioView({
               <button
                 key={item.id}
                 type="button"
-                onClick={() => setTab(item.id)}
+                onClick={() => onChangeActiveTab(item.id)}
                 className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   active
                     ? 'bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B]'
                     : 'text-[var(--piu-text-muted)] hover:bg-[var(--piu-surface-muted)]'
                 }`}
               >
-                <Icon className="w-4 h-4 shrink-0" />
+                {item.busy ? (
+                  <Loader2 className="w-4 h-4 shrink-0 animate-spin text-[#55B8A7]" />
+                ) : (
+                  <Icon className="w-4 h-4 shrink-0" />
+                )}
                 {item.label}
               </button>
             );
           })}
         </div>
       </div>
+
+      {/* Background running banner */}
+      {isLoadingAny && (
+        <div className="rounded-xl border border-[#55B8A7]/40 bg-[var(--piu-teal-soft)] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-2 text-[var(--piu-navy)] font-medium">
+            <Loader2 className="w-3.5 h-3.5 animate-spin text-[#55B8A7] shrink-0" />
+            <span>
+              Estudi IA treballa en segon pla ({activeJobs.length}). Pots canviar de xat o de pestanya i t&apos;avisarem quan acabi.
+            </span>
+          </div>
+          {notifPerm === 'default' && !browserNotificationsEnabled && (
+            <button
+              type="button"
+              onClick={() => void handleAskNotifPerm()}
+              className="inline-flex items-center gap-1 rounded-lg bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold px-2.5 py-1 text-[11px] cursor-pointer whitespace-nowrap"
+            >
+              <BellRing className="w-3 h-3" />
+              Activa avisos del navegador
+            </button>
+          )}
+        </div>
+      )}
 
       <div className="grid grid-cols-1 xl:grid-cols-4 gap-5">
         {/* Left Context Selector */}
@@ -533,50 +696,258 @@ export function AiStudioView({
               </div>
             </div>
           </div>
+
+          {/* Saved Chat History by Subject & Topic */}
+          <div className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-xs font-bold text-[var(--piu-navy)] flex items-center gap-1.5">
+                <History className="w-3.5 h-3.5 text-[#55B8A7]" />
+                {t.aiHistory}
+              </h2>
+              <button
+                type="button"
+                onClick={startNewChat}
+                className="inline-flex items-center gap-1 rounded-lg bg-[#F5C84C] text-[#1E2B3B] text-[11px] font-bold px-2.5 py-1 hover:brightness-95 cursor-pointer whitespace-nowrap"
+              >
+                <Plus className="w-3 h-3" />
+                {t.newChat}
+              </button>
+            </div>
+
+            <input
+              type="text"
+              value={threadTopic}
+              onChange={(e) => setThreadTopic(e.target.value)}
+              placeholder={t.topicPlaceholder}
+              className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-1.5 text-xs outline-none"
+            />
+
+            <select
+              value={historyFilterSubject}
+              onChange={(e) => setHistoryFilterSubject(e.target.value)}
+              aria-label={t.allSubjects}
+              className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-2.5 py-1.5 text-xs outline-none"
+            >
+              <option value="totes">{t.allSubjects}</option>
+              {subjects.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {s.shortName}
+                </option>
+              ))}
+            </select>
+
+            <div className="space-y-1.5 max-h-48 overflow-y-auto piu-scroll pr-1">
+              {filteredThreads.length === 0 ? (
+                <p className="text-[11px] text-[var(--piu-text-muted)] py-2 text-center">
+                  Encara no hi ha xats desats en aquesta assignatura.
+                </p>
+              ) : (
+                filteredThreads.map((th) => {
+                  const subj = subjects.find((s) => s.id === th.subjectId);
+                  const isActive = th.id === resolvedThreadId;
+                  const isBusy = busyChatThreadIds.includes(th.id);
+                  return (
+                    <div
+                      key={th.id}
+                      className={`group flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-xs transition-colors ${
+                        isActive
+                          ? 'border-[#55B8A7] bg-[var(--piu-teal-soft)]'
+                          : 'border-[var(--piu-border)] hover:bg-[var(--piu-surface-muted)]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => openChatThread(th)}
+                        className="flex-1 text-start min-w-0 cursor-pointer flex items-center gap-2"
+                      >
+                        {isBusy && (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin text-[#55B8A7] shrink-0" />
+                        )}
+                        <span className="min-w-0 block">
+                          <span className="font-semibold text-[var(--piu-navy)] block truncate">
+                            {th.title}
+                          </span>
+                          <span className="text-[10px] text-[var(--piu-text-muted)] block truncate">
+                            {subj?.shortName || th.subjectId} · {th.topic} · {th.messages.length} msg
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteThread(th.id)}
+                        aria-label={`Elimina ${th.title}`}
+                        className="p-1 rounded-md text-[var(--piu-text-muted)] hover:text-red-600 cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </div>
         </aside>
 
         {/* Main Panel */}
         <section className="xl:col-span-3">
           {tab === 'xat' && (
-            <div className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] flex flex-col h-[64vh] min-h-[440px]">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setChatDragging(true);
+              }}
+              onDragLeave={() => setChatDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setChatDragging(false);
+                const dropped = e.dataTransfer.files?.[0];
+                if (dropped) void attachFileToChat(dropped);
+              }}
+              className={`rounded-2xl border bg-[var(--piu-surface)] flex flex-col h-[64vh] min-h-[460px] transition-colors relative ${
+                chatDragging ? 'border-[#55B8A7] ring-2 ring-[#55B8A7]/30' : 'border-[var(--piu-border)]'
+              }`}
+            >
+              {chatDragging && (
+                <div className="absolute inset-2 z-20 rounded-xl border-2 border-dashed border-[#55B8A7] bg-[var(--piu-teal-soft)]/95 flex flex-col items-center justify-center gap-2 pointer-events-none">
+                  <Upload className="w-8 h-8 text-[#55B8A7]" />
+                  <p className="text-sm font-bold text-[var(--piu-navy)]">
+                    Deixa anar el fitxer per analitzar-lo i organitzar-lo automàticament
+                  </p>
+                </div>
+              )}
+
               <div className="flex-1 overflow-y-auto piu-scroll p-4 sm:p-5 space-y-4">
-                {messages.map((msg) => (
-                  <div
-                    key={msg.id}
-                    className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-                  >
+                {messages.map((msg, idx) => {
+                  const isLastAssistant =
+                    msg.role === 'assistant' && idx === messages.length - 1 && !msg.isError;
+                  const shouldType = Boolean(
+                    isLastAssistant && msg.animateTyping && !finishedTypingIds[msg.id],
+                  );
+                  return (
                     <div
-                      className={`max-w-[88%] sm:max-w-[78%] rounded-2xl px-4 py-3 text-sm ${
-                        msg.role === 'user'
-                          ? 'bg-[#26364A] text-white'
-                          : msg.isError
-                            ? 'border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/35 text-red-800 dark:text-red-200'
-                            : 'border border-[var(--piu-border)] bg-[var(--piu-canvas)] text-[var(--piu-text)]'
-                      }`}
+                      key={msg.id}
+                      className={`flex items-end gap-2.5 ${
+                        msg.role === 'user' ? 'justify-end' : 'justify-start'
+                      } piu-enter`}
                     >
-                      {msg.role === 'user' ? (
-                        <p className="whitespace-pre-wrap break-words">{msg.text}</p>
-                      ) : (
-                        <RichText content={msg.text} />
+                      {msg.role === 'assistant' && (
+                        <MascotAvatar
+                          mascotId={profile.mascotId}
+                          variant={shouldType ? 'writing' : 'static'}
+                          tint={profile.mascotTint}
+                          blendColor={profile.mascotBlendColor}
+                          blendStrength={profile.mascotBlendStrength}
+                          size={34}
+                          className="mb-1 hidden sm:inline-flex"
+                        />
                       )}
                       <div
-                        className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] mt-2 ${
-                          msg.role === 'user' ? 'text-white/70' : 'text-[var(--piu-text-muted)]'
+                        className={`max-w-[88%] sm:max-w-[78%] rounded-2xl px-4 py-3 text-sm ${
+                          msg.role === 'user'
+                            ? 'bg-[#26364A] text-white'
+                            : msg.isError
+                              ? 'border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/35 text-red-800 dark:text-red-200'
+                              : 'border border-[var(--piu-border)] bg-[var(--piu-canvas)] text-[var(--piu-text)]'
                         }`}
                       >
-                        <span className="tabular-nums">{msg.timestamp}</span>
-                        {msg.modelLabel && <span>· {msg.modelLabel}</span>}
-                        {msg.sources && msg.sources.length > 0 && (
-                          <span>· Fonts: {msg.sources.join(', ')}</span>
+                        {msg.attachmentName && (
+                          <div
+                            className={`mb-2 inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[11px] font-semibold ${
+                              msg.role === 'user'
+                                ? 'bg-white/15 text-white'
+                                : 'bg-[var(--piu-surface-muted)] text-[var(--piu-navy)]'
+                            }`}
+                          >
+                            <FileText className="w-3.5 h-3.5 shrink-0" />
+                            <span className="truncate max-w-[220px]">{msg.attachmentName}</span>
+                          </div>
                         )}
+
+                        {msg.role === 'user' ? (
+                          <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                        ) : (
+                          <TypingText
+                            content={msg.text}
+                            animate={shouldType}
+                            onDone={() =>
+                              setFinishedTypingIds((prev) => ({ ...prev, [msg.id]: true }))
+                            }
+                            onProgress={() => chatEndRef.current?.scrollIntoView({ behavior: 'auto' })}
+                          />
+                        )}
+
+                        {msg.organizedNote && (
+                          <div className="mt-3 rounded-xl border border-[#55B8A7]/45 bg-[var(--piu-teal-soft)] p-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <FolderOpen className="w-4 h-4 text-[#55B8A7] shrink-0" />
+                              <div className="min-w-0">
+                                <p className="font-bold text-[var(--piu-navy)] truncate">
+                                  Organitzat a {msg.organizedNote.subjectName} · {msg.organizedNote.topic}
+                                </p>
+                                <p className="text-[11px] text-[var(--piu-text-muted)] truncate">
+                                  Desat com «{msg.organizedNote.title}» a Apunts
+                                </p>
+                              </div>
+                            </div>
+                            {onOpenOrganizedNote && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenOrganizedNote(msg.organizedNote!.subjectId)}
+                                className="rounded-lg bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold px-2.5 py-1 text-[11px] cursor-pointer whitespace-nowrap"
+                              >
+                                Veure apunts
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        <div
+                          className={`flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] mt-2 ${
+                            msg.role === 'user' ? 'text-white/70' : 'text-[var(--piu-text-muted)]'
+                          }`}
+                        >
+                          <span className="tabular-nums">{msg.timestamp}</span>
+                          {msg.modelLabel && <span>· {msg.modelLabel}</span>}
+                          {msg.sources && msg.sources.length > 0 && (
+                            <span>· Fonts: {msg.sources.join(', ')}</span>
+                          )}
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
-                {chatBusy && (
-                  <div className="flex items-center gap-2.5 text-xs text-[var(--piu-text-muted)] pl-1">
-                    <Loader2 className="w-4 h-4 animate-spin text-[#55B8A7]" />
-                    <span>{profile.mascotName} està consultant els teus apunts...</span>
+                  );
+                })}
+
+                {currentChatBusy && (
+                  <div className="flex items-end gap-3 piu-enter">
+                    <MascotAvatar
+                      mascotId={profile.mascotId}
+                      variant="writing"
+                      tint={profile.mascotTint}
+                      blendColor={profile.mascotBlendColor}
+                      blendStrength={profile.mascotBlendStrength}
+                      size={52}
+                    />
+                    <div className="rounded-2xl border border-[#55B8A7]/45 bg-[var(--piu-teal-soft)]/75 px-4 py-3 max-w-md">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[var(--piu-navy)]">
+                          {thinkingPhrases[thinkingPhraseIdx % thinkingPhrases.length]}
+                        </span>
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-[#55B8A7] animate-bounce" />
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-[#F5C84C] animate-bounce"
+                          style={{ animationDelay: '0.15s' }}
+                        />
+                        <span
+                          className="w-1.5 h-1.5 rounded-full bg-[#26364A] dark:bg-white animate-bounce"
+                          style={{ animationDelay: '0.3s' }}
+                        />
+                        <span className="text-[11px] text-[var(--piu-text-muted)] ms-1">
+                          Pots sortir i t&apos;avisarem quan acabi
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 )}
                 <div ref={chatEndRef} />
@@ -599,17 +970,67 @@ export function AiStudioView({
                     </button>
                   ))}
                 </div>
-                <form onSubmit={handleSendChat} className="flex gap-2">
+
+                {chatAttachError && (
+                  <p className="text-[11px] text-red-600 dark:text-red-400 font-medium">
+                    {chatAttachError}
+                  </p>
+                )}
+
+                {chatAttachment && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-[#55B8A7]/50 bg-[var(--piu-teal-soft)] px-3 py-2 text-xs">
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-[#55B8A7] shrink-0" />
+                      <span className="font-semibold text-[var(--piu-navy)] truncate">
+                        {chatAttachment.fileName}
+                      </span>
+                      <span className="text-[11px] text-[var(--piu-text-muted)] shrink-0">
+                        ({chatAttachment.sizeLabel}) · S&apos;organitzarà per matèria i tema
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setChatAttachment(null)}
+                      aria-label="Treu fitxer adjunt"
+                      className="p-1 rounded-lg hover:bg-black/5 cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
+                <form onSubmit={handleSendChat} className="flex gap-2 items-center">
+                  <input
+                    ref={chatFileRef}
+                    type="file"
+                    accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.png,.jpg,.jpeg,.webp"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void attachFileToChat(f);
+                      e.target.value = '';
+                    }}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    disabled={currentChatBusy}
+                    onClick={() => chatFileRef.current?.click()}
+                    aria-label="Adjunta un fitxer al xat"
+                    title="Adjunta PDF, DOCX, TXT o imatge per analitzar i organitzar"
+                    className="inline-flex items-center justify-center rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-2.5 text-[var(--piu-navy)] hover:bg-[var(--piu-surface-muted)] disabled:opacity-50 cursor-pointer shrink-0"
+                  >
+                    <Paperclip className="w-4 h-4" />
+                  </button>
                   <input
                     type="text"
                     value={chatInput}
                     onChange={(e) => setChatInput(e.target.value)}
-                    placeholder="Pregunta un dubte sobre els teus apunts..."
+                    placeholder={t.chatPlaceholder}
                     className="flex-1 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-4 py-2.5 text-sm"
                   />
                   <button
                     type="submit"
-                    disabled={chatBusy || !chatInput.trim()}
+                    disabled={currentChatBusy || (!chatInput.trim() && !chatAttachment)}
                     aria-label="Envia la pregunta"
                     className="inline-flex items-center justify-center rounded-xl bg-[#F5C84C] text-[#1E2B3B] font-bold px-4 py-2.5 hover:brightness-95 disabled:opacity-50 cursor-pointer shrink-0"
                   >
@@ -639,7 +1060,9 @@ export function AiStudioView({
                   >
                     <div className="flex items-center justify-between gap-2">
                       <h3 className="text-sm font-bold text-[var(--piu-navy)]">{tool.title}</h3>
-                      {toolBusy === tool.id && <Loader2 className="w-4 h-4 animate-spin text-[#55B8A7]" />}
+                      {toolBusy === tool.id && (
+                        <Loader2 className="w-4 h-4 animate-spin text-[#55B8A7]" />
+                      )}
                     </div>
                     <p className="text-xs text-[var(--piu-text-muted)] mt-1 leading-relaxed">
                       {tool.desc}
@@ -647,6 +1070,26 @@ export function AiStudioView({
                   </button>
                 ))}
               </div>
+
+              {pendingQuiz && (
+                <div className="rounded-2xl border border-[#F5C84C] bg-[var(--piu-yellow-soft)] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                  <div className="text-sm">
+                    <p className="font-bold text-[var(--piu-navy)]">
+                      Test llest: {pendingQuiz.title}
+                    </p>
+                    <p className="text-xs text-[var(--piu-text-muted)]">
+                      {pendingQuiz.questions.length} preguntes generades en segon pla
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={onLaunchPendingQuiz}
+                    className="rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-xs px-4 py-2 cursor-pointer"
+                  >
+                    Comença el test
+                  </button>
+                </div>
+              )}
 
               {toolError && (
                 <div className="rounded-xl border border-red-300 dark:border-red-900 bg-red-50 dark:bg-red-950/35 px-4 py-3 text-sm text-red-800 dark:text-red-200">
@@ -688,7 +1131,9 @@ export function AiStudioView({
                           <button
                             key={idx}
                             type="button"
-                            onClick={() => setFlippedMap((prev) => ({ ...prev, [idx]: !prev[idx] }))}
+                            onClick={() =>
+                              setFlippedMap((prev) => ({ ...prev, [idx]: !prev[idx] }))
+                            }
                             className={`min-h-[128px] rounded-xl border p-4 text-left flex flex-col justify-between transition-colors cursor-pointer ${
                               flipped
                                 ? 'border-[#55B8A7] bg-[var(--piu-teal-soft)]'
@@ -827,7 +1272,9 @@ export function AiStudioView({
                     <Upload className="w-7 h-7 text-[#55B8A7] mx-auto mb-2" />
                   )}
                   <p className="text-sm font-bold text-[var(--piu-navy)]">
-                    {fileBusy ? `Processant ${fileResultName}...` : 'Tria un fitxer o gravació per analitzar'}
+                    {fileBusy
+                      ? `Processant ${fileResultName}...`
+                      : 'Tria un fitxer o gravació per analitzar'}
                   </p>
                   <p className="text-xs text-[var(--piu-text-muted)] mt-1">
                     Els àudios es transcriuen automàticament amb resum final

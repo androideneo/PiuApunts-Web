@@ -31,16 +31,26 @@ const audioAi = new GoogleGenAI({
   },
 });
 
-const PIU_SYSTEM_INSTRUCTION = `Ets l'assistent d'estudi oficial de PiuApunts, una plataforma educativa per a estudiants de secundària (ESO, Batxillerat i Cicles Formatius) a Catalunya.
+const PIU_BASE_RULES = `Ets l'assistent d'estudi oficial de PiuApunts, una plataforma educativa per a estudiants de secundària (ESO, Batxillerat i Cicles Formatius).
 
 Regles obligatòries:
-1. Respon SEMPRE en català (Catalunya), amb ortografia i accents correctes, to proper, clar i motivador (adequat per a joves de 12 a 18 anys, sense ser infantil).
+1. __LANG_RULE__
 2. NO mencionis mai noms de proveïdors externs d'IA ni diguis que ets un model extern. Mantén la identitat de PiuApunts.
 3. Prioritza sempre els apunts, documents i materials seleccionats per l'estudiant. Indica explícitament la font (nom del document) quan utilitzis informació dels seus apunts.
-4. Si els materials proporcionats no contenen prou informació per respondre una pregunta específica sobre el temari, indica-ho clarament ("Als apunts seleccionats no trobo prou informació sobre aquest punt...") i no inventis dades falses.
+4. Si els materials proporcionats no contenen prou informació per respondre una pregunta específica sobre el temari, indica-ho clarament en el mateix idioma de la resposta i no inventis dades falses.
 5. Estructura les respostes amb negretes (**concepte**) i fórmules matemàtiques clares (p. ex. \`3x² + 2x = 8\`, \`Δ = b² - 4ac\`).
 6. Fomenta la comprensió amb explicacions pas a pas i exemples quotidians, en lloc de donar només la resposta final.
 7. Respecta la perspectiva de gènere i evita qualsevol estereotip o llenguatge discriminatori.`;
+
+function buildSystemInstruction(language?: string): string {
+  const safeLang = (language || '').trim().slice(0, 40) || 'català (Catalunya)';
+  return PIU_BASE_RULES.replace(
+    '__LANG_RULE__',
+    `Respon SEMPRE en ${safeLang}, amb ortografia i accents correctes, to proper, clar i motivador (adequat per a joves de 12 a 18 anys, sense ser infantil).`,
+  );
+}
+
+const PIU_SYSTEM_INSTRUCTION = buildSystemInstruction('català (Catalunya)');
 
 function ensureApiKey(res: Response): boolean {
   if (!process.env.GEMINI_API_KEY) {
@@ -153,7 +163,7 @@ app.get('/api/health', (_req: Request, res: Response) => {
   });
 });
 
-// 1. Multi-turn study chat with optional note context and thinking level
+// 1. Multi-turn study chat with optional note context, direct file attachment, and thinking level
 const chatSchema = z.object({
   messages: z
     .array(
@@ -166,6 +176,7 @@ const chatSchema = z.object({
     .max(24),
   subject: z.string().max(80).optional(),
   course: z.string().max(60).optional(),
+  language: z.string().max(40).optional(),
   thinkingLevel: z.enum(['low', 'medium', 'high']).optional(),
   selectedNotes: z
     .array(
@@ -176,6 +187,23 @@ const chatSchema = z.object({
       }),
     )
     .max(5)
+    .optional(),
+  attachment: z
+    .object({
+      fileName: z.string().min(1).max(180),
+      mimeType: z.string().min(1).max(120),
+      base64Data: z.string().min(1).max(12_000_000),
+    })
+    .optional(),
+  availableSubjects: z
+    .array(
+      z.object({
+        id: z.string().max(64),
+        name: z.string().max(80),
+        topics: z.array(z.string().max(100)).max(12),
+      }),
+    )
+    .max(12)
     .optional(),
 });
 
@@ -188,7 +216,16 @@ app.post('/api/ai/chat', async (req: Request, res: Response) => {
   }
 
   try {
-    const { messages, subject, course, thinkingLevel, selectedNotes } = parsed.data;
+    const {
+      messages,
+      subject,
+      course,
+      language,
+      thinkingLevel,
+      selectedNotes,
+      attachment,
+      availableSubjects,
+    } = parsed.data;
     const notesContext =
       selectedNotes && selectedNotes.length > 0
         ? selectedNotes
@@ -199,21 +236,61 @@ app.post('/api/ai/chat', async (req: Request, res: Response) => {
             .join('\n\n')
         : '';
 
-    const systemInstruction = `${PIU_SYSTEM_INSTRUCTION}
+    const subjectsCatalogText =
+      attachment && availableSubjects && availableSubjects.length > 0
+        ? `\nCATÀLEG D'ASSIGNATURES PER CLASSIFICAR EL FITXER:\n${availableSubjects
+            .map((s) => `- id="${s.id}" (${s.name}): temes [${s.topics.join(', ')}]`)
+            .join('\n')}`
+        : '';
+
+    const systemInstruction = `${buildSystemInstruction(language)}
 Nivell educatiu de l'estudiant: ${course || "4t d'ESO"}.
 Assignatura activa: ${subject || 'General'}.
 ${
   notesContext
     ? `\nAPUNTS SELECCIONATS PER L'ESTUDIANT (prioritza aquest contingut i cita la font exactament):\n${notesContext}`
-    : '\nNo hi ha apunts seleccionats; respon de manera general adaptada al currículum català de secundària i recorda que pot seleccionar els seus apunts per a més precisió.'
-}`;
+    : '\nNo hi ha apunts seleccionats; respon de manera general adaptada al nivell de secundària i recorda que pot seleccionar els seus apunts per a més precisió.'
+}${subjectsCatalogText}`;
 
-    const useFast = thinkingLevel === 'low';
+    const useFast = thinkingLevel === 'low' && !attachment;
     const model = useFast ? 'gemini-3.5-flash-lite' : 'gemini-helium';
-    const interactionInput = messages.map((m) => ({
-      type: m.role === 'user' ? ('user_input' as const) : ('model_output' as const),
-      content: [{ type: 'text' as const, text: m.text }],
-    }));
+
+    // Validate inline attachment MIME if provided
+    if (attachment && !allowedFileMimes.has(attachment.mimeType)) {
+      res.status(400).json({
+        error: `El format "${attachment.mimeType}" no és compatible al xat. Prova amb PDF, DOCX, TXT, JPG, PNG o WEBP.`,
+      });
+      return;
+    }
+
+    const interactionInput = messages.map((m, idx) => {
+      const isLastUser = idx === messages.length - 1 && m.role === 'user';
+      if (isLastUser && attachment) {
+        const blockType = attachment.mimeType.startsWith('image/')
+          ? ('image' as const)
+          : attachment.mimeType.startsWith('video/')
+            ? ('video' as const)
+            : ('document' as const);
+        return {
+          type: 'user_input' as const,
+          content: [
+            {
+              type: blockType,
+              mime_type: attachment.mimeType,
+              data: attachment.base64Data,
+            },
+            {
+              type: 'text' as const,
+              text: `${m.text}\n\n[Fitxer adjuntat al xat: "${attachment.fileName}"]`,
+            },
+          ],
+        };
+      }
+      return {
+        type: m.role === 'user' ? ('user_input' as const) : ('model_output' as const),
+        content: [{ type: 'text' as const, text: m.text }],
+      };
+    });
 
     const interaction = await ai.interactions.create({
       model,
@@ -231,10 +308,61 @@ ${
       return;
     }
 
+    let suggestedOrganization:
+      | { subjectId: string; topic: string; noteTitle: string; noteSummary: string }
+      | undefined;
+
+    if (attachment && availableSubjects && availableSubjects.length > 0) {
+      try {
+        const classifyRes = await ai.interactions.create({
+          model: 'gemini-3.5-flash-lite',
+          input: `Classifica aquest document adjuntat en un xat d'estudi i retorna JSON estricte.\nNom del fitxer: "${attachment.fileName}"\nResum/resposta generada:\n${text.slice(0, 2200)}\n\nAssignatures disponibles:\n${availableSubjects
+            .map((s) => `- ${s.id}: ${s.name} (temes: ${s.topics.join('; ')})`)
+            .join('\n')}`,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                subjectId: { type: 'string' },
+                topic: { type: 'string' },
+                noteTitle: { type: 'string' },
+                noteSummary: { type: 'string' },
+              },
+              required: ['subjectId', 'topic', 'noteTitle', 'noteSummary'],
+            },
+          },
+          store: false,
+        });
+        const rawOrg = JSON.parse(classifyRes.output_text?.trim() || '{}') as Partial<{
+          subjectId: string;
+          topic: string;
+          noteTitle: string;
+          noteSummary: string;
+        }>;
+        const validSubj = availableSubjects.find((s) => s.id === rawOrg.subjectId);
+        if (validSubj) {
+          suggestedOrganization = {
+            subjectId: validSubj.id,
+            topic: (rawOrg.topic || validSubj.topics[0] || 'General').slice(0, 100),
+            noteTitle: (rawOrg.noteTitle || attachment.fileName).slice(0, 120),
+            noteSummary: (rawOrg.noteSummary || text.slice(0, 600)).slice(0, 1200),
+          };
+        }
+      } catch {
+        // Fallback classification runs on client seamlessly if auto-classifier fails
+      }
+    }
+
     res.json({
       reply: text,
       modelLabel: useFast ? 'Ràpid' : thinkingLevel === 'high' ? 'Raonament profund' : 'Equilibrat',
-      sources: selectedNotes?.map((n) => n.title) || [],
+      sources: [
+        ...(selectedNotes?.map((n) => n.title) || []),
+        ...(attachment ? [attachment.fileName] : []),
+      ],
+      suggestedOrganization,
     });
   } catch (err) {
     const formatted = formatAiError(err);
@@ -248,6 +376,7 @@ const studyToolSchema = z.object({
   subject: z.string().min(1).max(80),
   topic: z.string().max(120).optional(),
   course: z.string().max(60).optional(),
+  language: z.string().max(40).optional(),
   difficulty: z.enum(['senzill', 'estàndard', 'avançat']).optional(),
   sourceTitle: z.string().max(160).optional(),
   sourceContent: z.string().min(10).max(12000),
@@ -261,8 +390,10 @@ app.post('/api/ai/generate-resource', async (req: Request, res: Response) => {
     return;
   }
 
-  const { tool, subject, topic, course, difficulty, sourceTitle, sourceContent } = parsed.data;
-  const basePrompt = `Assignatura: ${subject}\nTema: ${topic || 'General'}\nNivell: ${
+  const { tool, subject, topic, course, language, difficulty, sourceTitle, sourceContent } = parsed.data;
+  const langLabel = language?.trim() || 'català (Catalunya)';
+  const sysPrompt = buildSystemInstruction(langLabel);
+  const basePrompt = `Idioma de sortida: ${langLabel}\nAssignatura: ${subject}\nTema: ${topic || 'General'}\nNivell: ${
     course || "4t d'ESO"
   }\nProfunditat: ${difficulty || 'estàndard'}\nFont: ${
     sourceTitle || 'Apunts de l’estudiant'
@@ -272,8 +403,8 @@ app.post('/api/ai/generate-resource', async (req: Request, res: Response) => {
     if (tool === 'targetes') {
       const interaction = await ai.interactions.create({
         model: 'gemini-helium',
-        input: `Crea entre 5 i 6 targetes d'estudi (pregunta/resposta) en català basades estrictament en aquests apunts.\n\n${basePrompt}`,
-        system_instruction: PIU_SYSTEM_INSTRUCTION,
+        input: `Crea entre 5 i 6 targetes d'estudi (pregunta/resposta) en ${langLabel} basades estrictament en aquests apunts.\n\n${basePrompt}`,
+        system_instruction: sysPrompt,
         response_format: {
           type: 'text',
           mime_type: 'application/json',
@@ -306,8 +437,8 @@ app.post('/api/ai/generate-resource', async (req: Request, res: Response) => {
     if (tool === 'test') {
       const interaction = await ai.interactions.create({
         model: 'gemini-helium',
-        input: `Crea un test interactiu de 5 preguntes d'opció múltiple (4 opcions cadascuna) en català basat estrictament en aquests apunts. Indica la resposta correcta (correctIndex 0-3), una explicació pedagògica clara i l'etiqueta del concepte.\n\n${basePrompt}`,
-        system_instruction: PIU_SYSTEM_INSTRUCTION,
+        input: `Crea un test interactiu de 5 preguntes d'opció múltiple (4 opcions cadascuna) en ${langLabel} basat estrictament en aquests apunts. Indica la resposta correcta (correctIndex 0-3), una explicació pedagògica clara i l'etiqueta del concepte.\n\n${basePrompt}`,
+        system_instruction: sysPrompt,
         response_format: {
           type: 'text',
           mime_type: 'application/json',
@@ -341,18 +472,15 @@ app.post('/api/ai/generate-resource', async (req: Request, res: Response) => {
     }
 
     const toolInstructions: Record<'resum' | 'esquema' | 'mapa', string> = {
-      resum:
-        'Elabora un resum clar i estructurat en català amb: introducció breu, **conceptes clau**, definicions importants, exemples resolts (amb notació matemàtica neta si escau) i un apartat final "Per recordar". Cita la font al final.',
-      esquema:
-        'Elabora un esquema jeràrquic en català amb punts principals, subpunts i paraules clau en negreta, ideal per repassar ràpidament abans d’un examen. Cita la font.',
-      mapa:
-        'Elabora un mapa conceptual textual estructurat en català que connecti les idees principals amb fletxes (->), relacions curtes i agrupacions temàtiques. Cita la font.',
+      resum: `Elabora un resum clar i estructurat en ${langLabel} amb: introducció breu, **conceptes clau**, definicions importants, exemples resolts (amb notació matemàtica neta si escau) i un apartat final per recordar. Cita la font al final.`,
+      esquema: `Elabora un esquema jeràrquic en ${langLabel} amb punts principals, subpunts i paraules clau en negreta, ideal per repassar ràpidament abans d’un examen. Cita la font.`,
+      mapa: `Elabora un mapa conceptual textual estructurat en ${langLabel} que connecti les idees principals amb fletxes (->), relacions curtes i agrupacions temàtiques. Cita la font.`,
     };
 
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       input: `${toolInstructions[tool]}\n\n${basePrompt}`,
-      system_instruction: PIU_SYSTEM_INSTRUCTION,
+      system_instruction: sysPrompt,
       store: false,
     });
 
@@ -609,6 +737,7 @@ const researchSchema = z.object({
   topic: z.string().min(3).max(600),
   subject: z.string().max(80).optional(),
   course: z.string().max(60).optional(),
+  language: z.string().max(40).optional(),
 });
 
 app.post('/api/ai/research', async (req: Request, res: Response) => {
@@ -620,18 +749,19 @@ app.post('/api/ai/research', async (req: Request, res: Response) => {
   }
 
   try {
-    const { topic, subject, course } = parsed.data;
+    const { topic, subject, course, language } = parsed.data;
+    const langLabel = language?.trim() || 'català (Catalunya)';
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
       input: `Fes una recerca rigorosa i adaptada al nivell de ${
         course || "4t d'ESO"
       } (${subject || 'general'}) sobre: "${topic}".
-Estructura l'informe en català amb:
+Estructura l'informe en ${langLabel} amb:
 1. **Resum executiu**
 2. **Conceptes i dades principals**
 3. **Exemples o aplicacions reals**
 4. **Preguntes de reflexió per a l'examen**`,
-      system_instruction: PIU_SYSTEM_INSTRUCTION,
+      system_instruction: buildSystemInstruction(langLabel),
       tools: [{ type: 'google_search' }],
       store: false,
     });

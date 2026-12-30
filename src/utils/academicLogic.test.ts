@@ -7,6 +7,7 @@ import {
   cosineSimilarity,
   parseInlineFormatting,
   validateEmailFormat,
+  validatePasswordChange,
 } from './academicLogic';
 
 test('gradeQuizAttempt separates mastered and to-review concepts accurately', () => {
@@ -96,4 +97,52 @@ test('validateEmailFormat accepts valid emails and rejects invalid ones', () => 
   assert.equal(validateEmailFormat('estudiant@savi.cat'), true);
   assert.equal(validateEmailFormat(' sense-domini '), false);
   assert.equal(validateEmailFormat('a@b'), false);
+});
+
+test('validatePasswordChange enforces current password, length, confirmation, and change', () => {
+  assert.deepEqual(
+    validatePasswordChange({
+      requireCurrent: true,
+      currentPassword: '',
+      newPassword: 'Password123',
+      confirmPassword: 'Password123',
+    }),
+    { ok: false, error: 'current_required' },
+  );
+  assert.deepEqual(
+    validatePasswordChange({
+      requireCurrent: false,
+      currentPassword: '',
+      newPassword: 'short',
+      confirmPassword: 'short',
+    }),
+    { ok: false, error: 'too_short' },
+  );
+  assert.deepEqual(
+    validatePasswordChange({
+      requireCurrent: true,
+      currentPassword: 'OldPassword1',
+      newPassword: 'NewPassword1',
+      confirmPassword: 'NewPassword2',
+    }),
+    { ok: false, error: 'mismatch' },
+  );
+  assert.deepEqual(
+    validatePasswordChange({
+      requireCurrent: true,
+      currentPassword: 'SamePassword1',
+      newPassword: 'SamePassword1',
+      confirmPassword: 'SamePassword1',
+    }),
+    { ok: false, error: 'same_as_current' },
+  );
+  assert.deepEqual(
+    validatePasswordChange({
+      requireCurrent: true,
+      currentPassword: 'OldPassword1',
+      newPassword: 'NewPassword1',
+      confirmPassword: 'NewPassword1',
+    }),
+    { ok: true },
+  );
 });

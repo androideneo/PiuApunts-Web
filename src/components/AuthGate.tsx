@@ -4,18 +4,32 @@ import {
   ArrowRight,
   Check,
   Download,
+  Eye,
+  EyeOff,
+  Globe,
+  Loader2,
   LogIn,
+  MapPin,
   Smartphone,
   UserPlus,
 } from 'lucide-react';
 import { CATALUNYA_LOCATIONS, EDUCATION_STAGES, SCHOOLS_SUGGESTIONS } from '../data/catalunya';
 import { MASCOT_ASSETS, SUBJECTS_DATA } from '../data/seedData';
-import type { UserProfile } from '../types/piu';
+import { getTranslations, SUPPORTED_LANGUAGES } from '../i18n/translations';
+import type { AppLanguage, UserProfile } from '../types/piu';
 import { validateEmailFormat } from '../utils/academicLogic';
 import { MascotAvatar } from './MascotAvatar';
 
 interface AuthGateProps {
+  language: AppLanguage;
+  onChangeLanguage: (lang: AppLanguage) => void;
   onGoogleLogin: () => Promise<void>;
+  onEmailLogin: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  onEmailRegister: (
+    profile: UserProfile,
+    password: string,
+  ) => Promise<{ ok: boolean; error?: string }>;
+  onSendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
   onRegisterLocal: (profile: UserProfile) => void;
   onLoginLocal: (email: string) => boolean;
   onEnterDemo: () => void;
@@ -25,7 +39,12 @@ interface AuthGateProps {
 }
 
 export function AuthGate({
+  language,
+  onChangeLanguage,
   onGoogleLogin,
+  onEmailLogin,
+  onEmailRegister,
+  onSendPasswordReset,
   onRegisterLocal,
   onLoginLocal,
   onEnterDemo,
@@ -33,21 +52,32 @@ export function AuthGate({
   authBusy,
   authError,
 }: AuthGateProps) {
+  const t = getTranslations(language);
   const [mode, setMode] = useState<'welcome' | 'login' | 'register'>('welcome');
   const [step, setStep] = useState(1);
   const [localError, setLocalError] = useState('');
 
   // Login state
   const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [showLoginPw, setShowLoginPw] = useState(false);
+  const [resetMessage, setResetMessage] = useState('');
+  const [submitBusy, setSubmitBusy] = useState(false);
 
   // Multi-step registration state
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regPasswordConfirm, setRegPasswordConfirm] = useState('');
+  const [showRegPw, setShowRegPw] = useState(false);
   const [birthYear, setBirthYear] = useState('2010');
   const [stage, setStage] = useState('ESO');
   const [course, setCourse] = useState("4t d'ESO");
   const [school, setSchool] = useState('Institut Salvador Vilaseca (Reus)');
+  const [schoolLocation, setSchoolLocation] = useState('');
+  const [geoBusy, setGeoBusy] = useState(false);
+  const [geoNote, setGeoNote] = useState('');
   const [province, setProvince] = useState('Tarragona');
   const [comarca, setComarca] = useState('Baix Camp');
   const [municipality, setMunicipality] = useState('Reus');
@@ -60,6 +90,29 @@ export function AuthGate({
     'biologia',
   ]);
 
+  const handleDetectLocation = () => {
+    setGeoNote('');
+    if (!navigator.geolocation) {
+      setGeoNote('Geolocalització no disponible en aquest navegador.');
+      return;
+    }
+    setGeoBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const lat = pos.coords.latitude.toFixed(4);
+        const lng = pos.coords.longitude.toFixed(4);
+        setSchoolLocation((prev) => prev.trim() ? prev : `Ubicació detectada (${lat}, ${lng})`);
+        setGeoNote(`${lat}, ${lng}`);
+        setGeoBusy(false);
+      },
+      () => {
+        setGeoNote("No s'ha pogut obtenir el permís d'ubicació. Escriu-la manualment.");
+        setGeoBusy(false);
+      },
+      { timeout: 8000 },
+    );
+  };
+
   const comarques = Object.keys(CATALUNYA_LOCATIONS[province] || {});
   const municipalities = CATALUNYA_LOCATIONS[province]?.[comarca] || [];
   const stageCourses =
@@ -71,18 +124,53 @@ export function AuthGate({
     );
   };
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLocalError('');
+    setResetMessage('');
     if (!validateEmailFormat(loginEmail)) {
       setLocalError('Introdueix un correu electrònic vàlid.');
       return;
     }
-    const found = onLoginLocal(loginEmail.trim().toLowerCase());
+    const cleanEmail = loginEmail.trim().toLowerCase();
+    if (loginPassword) {
+      setSubmitBusy(true);
+      try {
+        const res = await onEmailLogin(cleanEmail, loginPassword);
+        if (!res.ok) {
+          setLocalError(res.error || "No s'ha pogut iniciar la sessió.");
+        }
+      } finally {
+        setSubmitBusy(false);
+      }
+      return;
+    }
+
+    const found = onLoginLocal(cleanEmail);
     if (!found) {
       setLocalError(
-        "No hem trobat cap perfil local amb aquest correu. Pots registrar-lo en 1 minut o entrar amb Google.",
+        "Introdueix la teva contrasenya de PiuApunts o registra't per crear un compte.",
       );
+    }
+  };
+
+  const handleForgotPassword = async () => {
+    setLocalError('');
+    setResetMessage('');
+    if (!validateEmailFormat(loginEmail)) {
+      setLocalError('Escriu primer el teu correu per enviar-te l’enllaç de recuperació.');
+      return;
+    }
+    setSubmitBusy(true);
+    try {
+      const res = await onSendPasswordReset(loginEmail.trim().toLowerCase());
+      if (res.ok) {
+        setResetMessage("T'hem enviat un correu per restablir la contrasenya de PiuApunts.");
+      } else {
+        setLocalError(res.error || "No s'ha pogut enviar el correu de recuperació.");
+      }
+    } finally {
+      setSubmitBusy(false);
     }
   };
 
@@ -97,6 +185,16 @@ export function AuthGate({
         setLocalError('Introdueix un correu electrònic vàlid.');
         return;
       }
+      if (regPassword || regPasswordConfirm) {
+        if (regPassword.length < 8) {
+          setLocalError('La contrasenya ha de tenir almenys 8 caràcters.');
+          return;
+        }
+        if (regPassword !== regPasswordConfirm) {
+          setLocalError('Les contrasenyes no coincideixen.');
+          return;
+        }
+      }
     }
     if (step === 2 && !school.trim()) {
       setLocalError('Indica o tria el teu centre educatiu.');
@@ -109,7 +207,8 @@ export function AuthGate({
     setStep((s) => Math.min(5, s + 1));
   };
 
-  const handleCompleteRegistration = () => {
+  const handleCompleteRegistration = async () => {
+    setLocalError('');
     const newProfile: UserProfile = {
       fullName: `${firstName.trim()} ${lastName.trim()}`.trim(),
       email: email.trim().toLowerCase(),
@@ -120,6 +219,7 @@ export function AuthGate({
       province,
       comarca,
       municipality,
+      schoolLocation: schoolLocation.trim() || `${municipality}, ${comarca} (${province})`,
       birthYear,
       subjects: selectedSubjects,
       streak: 1,
@@ -128,8 +228,23 @@ export function AuthGate({
       mascotName: 'Piu',
       mascotAccessory: 'cap',
       mascotTint: 'groc',
+      language,
       isDemoData: false,
     };
+
+    if (regPassword) {
+      setSubmitBusy(true);
+      try {
+        const res = await onEmailRegister(newProfile, regPassword);
+        if (!res.ok) {
+          setLocalError(res.error || "No s'ha pogut crear el compte amb contrasenya.");
+        }
+      } finally {
+        setSubmitBusy(false);
+      }
+      return;
+    }
+
     onRegisterLocal(newProfile);
   };
 
@@ -147,15 +262,32 @@ export function AuthGate({
             PiuApunts
           </span>
         </div>
-        <button
-          type="button"
-          onClick={onOpenAndroidModal}
-          className="inline-flex items-center gap-2 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--piu-text)] hover:bg-[var(--piu-surface-muted)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-        >
-          <Smartphone className="w-4 h-4 text-[#55B8A7]" />
-          <span className="hidden sm:inline">App Android</span>
-          <span className="sm:hidden">APK</span>
-        </button>
+        <div className="flex items-center gap-2 shrink-0">
+          <div className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface)] px-2.5 py-1.5">
+            <Globe className="w-3.5 h-3.5 text-[#55B8A7] shrink-0" />
+            <select
+              aria-label={t.languageLabel}
+              value={language}
+              onChange={(e) => onChangeLanguage(e.target.value as AppLanguage)}
+              className="bg-transparent text-xs font-semibold text-[var(--piu-text)] outline-none cursor-pointer"
+            >
+              {SUPPORTED_LANGUAGES.map((lang) => (
+                <option key={lang.code} value={lang.code} className="text-[#1E2B3B] bg-white">
+                  {lang.nativeName}
+                </option>
+              ))}
+            </select>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenAndroidModal}
+            className="inline-flex items-center gap-2 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface)] px-3.5 py-2 text-xs font-semibold text-[var(--piu-text)] hover:bg-[var(--piu-surface-muted)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+          >
+            <Smartphone className="w-4 h-4 text-[#55B8A7]" />
+            <span className="hidden sm:inline">{t.androidApp}</span>
+            <span className="sm:hidden">APK</span>
+          </button>
+        </div>
       </header>
 
       <main className="flex-1 w-full max-w-6xl mx-auto px-6 pb-12 pt-4 flex items-center">
@@ -163,10 +295,10 @@ export function AuthGate({
           {/* Left hero column */}
           <div className="lg:col-span-6 space-y-6 piu-enter">
             <p className="text-xs font-semibold text-[#55B8A7] tracking-wide">
-              Secundària a Catalunya · Institut Salvador Vilaseca, Reus
+              Secundària · Institut Salvador Vilaseca, Reus
             </p>
             <h1 className="text-4xl lg:text-5xl font-extrabold tracking-tight text-[var(--piu-navy)] leading-[1.12]">
-              Menys estudi d'última hora, més aprenentatge cada dia.
+              {t.slogan}
             </h1>
             <p className="text-base text-[var(--piu-text-muted)] leading-relaxed max-w-xl">
               Organitza les assignatures, els apunts i les tasques en un sol lloc. Transforma els
@@ -219,10 +351,10 @@ export function AuthGate({
                 <div className="space-y-5">
                   <div>
                     <h2 className="text-2xl font-bold text-[var(--piu-navy)]">
-                      Benvingut/da a PiuApunts
+                      {t.authWelcome}
                     </h2>
                     <p className="text-sm text-[var(--piu-text-muted)] mt-1">
-                      Tria com vols accedir al teu espai d’estudi.
+                      {t.authSubtitle}
                     </p>
                   </div>
 
@@ -234,7 +366,7 @@ export function AuthGate({
                       className="w-full flex items-center justify-center gap-2.5 rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-sm px-5 py-3.5 hover:opacity-92 transition-opacity disabled:opacity-60 cursor-pointer"
                     >
                       <LogIn className="w-4 h-4" />
-                      {authBusy ? 'Connectant...' : 'Inicia la sessió amb Google'}
+                      {authBusy ? '...' : t.signInGoogle}
                     </button>
 
                     <button
@@ -247,7 +379,7 @@ export function AuthGate({
                       className="w-full flex items-center justify-center gap-2.5 rounded-xl bg-[#F5C84C] dark:bg-[#1D2B3D] text-[#1E2B3B] dark:text-[#F2F4F0] border border-transparent dark:border-[#28384E] font-bold text-sm px-5 py-3 hover:brightness-95 transition-all cursor-pointer"
                     >
                       <UserPlus className="w-4 h-4" />
-                      Crea un compte nou amb correu
+                      {t.createAccountEmail}
                     </button>
 
                     <button
@@ -258,7 +390,7 @@ export function AuthGate({
                       }}
                       className="w-full flex items-center justify-center gap-2 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface)] text-[var(--piu-text)] font-semibold text-sm px-5 py-3 hover:bg-[var(--piu-surface-muted)] transition-colors cursor-pointer"
                     >
-                      Ja tinc un perfil creat (correu)
+                      {t.alreadyHaveAccount}
                     </button>
                   </div>
 
@@ -266,9 +398,9 @@ export function AuthGate({
                     <button
                       type="button"
                       onClick={onEnterDemo}
-                      className="text-xs font-semibold text-[#55B8A7] hover:underline text-left cursor-pointer"
+                      className="text-xs font-semibold text-[#55B8A7] hover:underline text-start cursor-pointer"
                     >
-                      Obre el perfil de mostra (Reinaldo · 4t d'ESO) →
+                      {t.openDemo}
                     </button>
                     <button
                       type="button"
@@ -276,7 +408,7 @@ export function AuthGate({
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--piu-text-muted)] hover:text-[var(--piu-navy)] cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      Descarrega APK
+                      {t.downloadAndroid}
                     </button>
                   </div>
                 </div>
@@ -301,7 +433,7 @@ export function AuthGate({
                       Inicia la sessió amb correu
                     </h2>
                     <p className="text-xs text-[var(--piu-text-muted)] mt-1">
-                      Introdueix el correu amb què vas crear el teu perfil local. Per a sincronització al núvol usa Google.
+                      Usa el teu correu i contrasenya de PiuApunts (o deixa la contrasenya buida per a un perfil local antic).
                     </p>
                   </div>
 
@@ -323,10 +455,56 @@ export function AuthGate({
                     />
                   </div>
 
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label
+                        htmlFor="login-password"
+                        className="block text-xs font-semibold text-[var(--piu-text)]"
+                      >
+                        Contrasenya de PiuApunts
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => void handleForgotPassword()}
+                        disabled={submitBusy}
+                        className="text-[11px] font-semibold text-[#55B8A7] hover:underline cursor-pointer disabled:opacity-60"
+                      >
+                        Has oblidat la contrasenya?
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <input
+                        id="login-password"
+                        type={showLoginPw ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        placeholder="••••••••"
+                        className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-4 py-2.5 pe-10 text-sm text-[var(--piu-text)] focus:border-[#F5C84C] outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowLoginPw((s) => !s)}
+                        aria-label={showLoginPw ? 'Amaga contrasenya' : 'Mostra contrasenya'}
+                        className="absolute end-2.5 top-1/2 -translate-y-1/2 text-[var(--piu-text-muted)] hover:text-[var(--piu-navy)] cursor-pointer p-1"
+                      >
+                        {showLoginPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+
+                  {resetMessage && (
+                    <div className="rounded-xl border border-[#55B8A7]/50 bg-[var(--piu-teal-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--piu-navy)]">
+                      {resetMessage}
+                    </div>
+                  )}
+
                   <button
                     type="submit"
-                    className="w-full rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-sm px-5 py-3 hover:opacity-92 transition-opacity cursor-pointer"
+                    disabled={submitBusy}
+                    className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-sm px-5 py-3 hover:opacity-92 transition-opacity disabled:opacity-60 cursor-pointer"
                   >
+                    {submitBusy && <Loader2 className="w-4 h-4 animate-spin" />}
                     Entra al meu espai
                   </button>
                 </form>
@@ -400,6 +578,46 @@ export function AuthGate({
                           placeholder="tu@correu.cat"
                           className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3.5 py-2.5 text-sm outline-none"
                         />
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                          <label htmlFor="reg-password" className="block text-xs font-semibold mb-1">
+                            Contrasenya (opcional, mín. 8)
+                          </label>
+                          <div className="relative">
+                            <input
+                              id="reg-password"
+                              type={showRegPw ? 'text' : 'password'}
+                              autoComplete="new-password"
+                              value={regPassword}
+                              onChange={(e) => setRegPassword(e.target.value)}
+                              placeholder="Per sincronitzar compte"
+                              className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3.5 py-2.5 pe-9 text-sm outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowRegPw((s) => !s)}
+                              aria-label={showRegPw ? 'Amaga contrasenya' : 'Mostra contrasenya'}
+                              className="absolute end-2 top-1/2 -translate-y-1/2 text-[var(--piu-text-muted)] hover:text-[var(--piu-navy)] cursor-pointer p-1"
+                            >
+                              {showRegPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                            </button>
+                          </div>
+                        </div>
+                        <div>
+                          <label htmlFor="reg-password-confirm" className="block text-xs font-semibold mb-1">
+                            Repeteix la contrasenya
+                          </label>
+                          <input
+                            id="reg-password-confirm"
+                            type={showRegPw ? 'text' : 'password'}
+                            autoComplete="new-password"
+                            value={regPasswordConfirm}
+                            onChange={(e) => setRegPasswordConfirm(e.target.value)}
+                            placeholder="Confirma contrasenya"
+                            className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3.5 py-2.5 text-sm outline-none"
+                          />
+                        </div>
                       </div>
                       <div>
                         <label htmlFor="reg-year" className="block text-xs font-semibold mb-1">
@@ -479,6 +697,36 @@ export function AuthGate({
                             <option key={item} value={item} />
                           ))}
                         </datalist>
+                      </div>
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1">
+                          <label htmlFor="reg-school-loc" className="block text-xs font-semibold">
+                            {t.directSchoolLocation}
+                          </label>
+                          <button
+                            type="button"
+                            onClick={handleDetectLocation}
+                            disabled={geoBusy}
+                            className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#55B8A7] hover:underline cursor-pointer disabled:opacity-60"
+                          >
+                            {geoBusy ? (
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                            ) : (
+                              <MapPin className="w-3 h-3" />
+                            )}
+                            {geoBusy ? t.locating : t.useMyLocation}
+                          </button>
+                        </div>
+                        <input
+                          id="reg-school-loc"
+                          value={schoolLocation}
+                          onChange={(e) => setSchoolLocation(e.target.value)}
+                          placeholder={t.directSchoolLocationPlaceholder}
+                          className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3.5 py-2.5 text-sm outline-none"
+                        />
+                        {geoNote && (
+                          <p className="text-[11px] text-[var(--piu-text-muted)] mt-1">{geoNote}</p>
+                        )}
                       </div>
                     </div>
                   )}
@@ -608,7 +856,7 @@ export function AuthGate({
                         </p>
                         <p>
                           <span className="text-[var(--piu-text-muted)]">Ubicació:</span>{' '}
-                          {municipality}, {comarca} ({province})
+                          {schoolLocation.trim() || `${municipality}, ${comarca} (${province})`}
                         </p>
                         <p>
                           <span className="text-[var(--piu-text-muted)]">Assignatures:</span>{' '}
@@ -624,16 +872,18 @@ export function AuthGate({
                       onClick={handleNextStep}
                       className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-sm px-5 py-3 hover:opacity-92 transition-opacity cursor-pointer"
                     >
-                      Següent
+                      {t.next}
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   ) : (
                     <button
                       type="button"
-                      onClick={handleCompleteRegistration}
-                      className="w-full rounded-xl bg-[#F5C84C] text-[#1E2B3B] font-bold text-sm px-5 py-3 hover:brightness-95 transition-all cursor-pointer"
+                      disabled={submitBusy}
+                      onClick={() => void handleCompleteRegistration()}
+                      className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#F5C84C] text-[#1E2B3B] font-bold text-sm px-5 py-3 hover:brightness-95 transition-all disabled:opacity-60 cursor-pointer"
                     >
-                      Crear el meu compte
+                      {submitBusy && <Loader2 className="w-4 h-4 animate-spin" />}
+                      {t.createMyAccount}
                     </button>
                   )}
                 </div>

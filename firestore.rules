@@ -14,6 +14,10 @@ service cloud.firestore {
       return isSignedIn() && request.auth.token.email_verified == true;
     }
 
+    function isAdmin() {
+      return isVerified() && request.auth.token.email == 'androneogamer@gmail.com';
+    }
+
     function isValidId(id) {
       return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
     }
@@ -38,7 +42,8 @@ service cloud.firestore {
       return data.keys().hasAll(['ownerId', 'fullName', 'course', 'school', 'streak', 'points', 'planId', 'updatedAt'])
         && data.keys().hasOnly([
           'ownerId', 'email', 'fullName', 'course', 'stage', 'school',
-          'region', 'province', 'comarca', 'municipality',
+          'region', 'province', 'comarca', 'municipality', 'schoolLocation',
+          'mascotName', 'mascotTint', 'mascotAccessory', 'language', 'subjects',
           'streak', 'points', 'planId', 'updatedAt'
         ])
         && data.ownerId is string && data.ownerId == userId
@@ -51,6 +56,12 @@ service cloud.firestore {
         && (!('province' in data) || (data.province is string && data.province.size() <= 80))
         && (!('comarca' in data) || (data.comarca is string && data.comarca.size() <= 80))
         && (!('municipality' in data) || (data.municipality is string && data.municipality.size() <= 100))
+        && (!('schoolLocation' in data) || (data.schoolLocation is string && data.schoolLocation.size() <= 220))
+        && (!('mascotName' in data) || (data.mascotName is string && data.mascotName.size() >= 1 && data.mascotName.size() <= 60))
+        && (!('mascotTint' in data) || data.mascotTint in ['groc', 'blanc', 'blau', 'rosa', 'menta'])
+        && (!('mascotAccessory' in data) || data.mascotAccessory in ['cap', 'ulleres', 'corbata', 'gorra', 'brillantor'])
+        && (!('language' in data) || data.language in ['ca', 'va', 'es', 'gl', 'eu', 'oc', 'en', 'pt', 'ar'])
+        && (!('subjects' in data) || (data.subjects is list && data.subjects.size() <= 16))
         && data.streak is int && data.streak >= 0 && data.streak <= 10000
         && data.points is int && data.points >= 0 && data.points <= 10000000
         && data.planId in ['closca', 'pollet', 'gall', 'familiar', 'centres']
@@ -115,6 +126,27 @@ service cloud.firestore {
         && data.createdAt is timestamp;
     }
 
+    function isValidAiChat(data, userId) {
+      return data.keys().hasAll(['ownerId', 'title', 'subjectId', 'topic', 'messagesJson', 'messageCount', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'subjectId', 'topic', 'messagesJson', 'messageCount', 'updatedAt'])
+        && data.ownerId is string && data.ownerId == userId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 140
+        && isValidId(data.subjectId) && data.subjectId.size() <= 64
+        && data.topic is string && data.topic.size() <= 120
+        && data.messagesJson is string && data.messagesJson.size() <= 60000
+        && data.messageCount is int && data.messageCount >= 0 && data.messageCount <= 500
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAndroidConfig(data) {
+      return data.keys().hasAll(['downloadUrl', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['downloadUrl', 'updatedBy', 'updatedAt'])
+        && data.downloadUrl is string && data.downloadUrl.size() >= 8 && data.downloadUrl.size() <= 1000
+        && data.downloadUrl.matches('^https?://.+')
+        && data.updatedBy is string && data.updatedBy == request.auth.token.email
+        && data.updatedAt is timestamp;
+    }
+
     // Isolated private user profile (PII protected)
     match /users/{userId}/private/{docId} {
       allow get: if isOwner(userId) && isValidId(userId) && isValidId(docId);
@@ -128,7 +160,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'email', 'fullName', 'course', 'stage', 'school',
-          'region', 'province', 'comarca', 'municipality',
+          'region', 'province', 'comarca', 'municipality', 'schoolLocation',
+          'mascotName', 'mascotTint', 'mascotAccessory', 'language', 'subjects',
           'streak', 'points', 'planId', 'updatedAt'
         ]);
       allow delete: if false;
@@ -196,6 +229,37 @@ service cloud.firestore {
         && incoming().createdAt == request.time;
       allow update: if false;
       allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(resultId);
+    }
+
+    // AI chat history per subject and topic
+    match /users/{userId}/aiChats/{chatId} {
+      allow get: if isOwner(userId) && isValidId(userId) && isValidId(chatId);
+      allow list: if isOwner(userId) && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(chatId)
+        && isValidAiChat(incoming(), userId)
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(chatId)
+        && isValidAiChat(incoming(), userId)
+        && incoming().ownerId == existing().ownerId
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'subjectId', 'topic', 'messagesJson', 'messageCount', 'updatedAt'
+        ]);
+      allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(chatId);
+    }
+
+    // Public APK download configuration — writable ONLY by verified admin account
+    match /appConfig/{docId} {
+      allow get: if docId == 'android';
+      allow list: if false;
+      allow create: if isAdmin() && docId == 'android'
+        && isValidAndroidConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && docId == 'android'
+        && isValidAndroidConfig(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['downloadUrl', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
     }
   }
 }

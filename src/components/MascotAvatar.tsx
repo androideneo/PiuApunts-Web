@@ -1,58 +1,276 @@
+import { useEffect, useState } from 'react';
+import { getMascotDef, tintLegacyToBlendHex } from '../data/mascots';
 import { MASCOT_ASSETS } from '../data/seedData';
-import type { MascotAccessory, MascotTint, MascotVariant } from '../types/piu';
+import type { MascotAccessory, MascotId, MascotTint, MascotVariant } from '../types/piu';
+import { applyImageBlendToRgb } from '../utils/gamification';
 
 interface MascotAvatarProps {
+  mascotId?: MascotId;
   variant?: MascotVariant;
   tint?: MascotTint;
+  blendColor?: string;
+  blendStrength?: number; // 0..100
   accessory?: MascotAccessory;
   size?: number;
   className?: string;
   alt?: string;
   floating?: boolean;
+  roundedClassName?: string;
 }
 
-const TINT_FILTERS: Record<MascotTint, string> = {
-  groc: 'none',
-  blanc: 'saturate(0.18) brightness(1.08)',
-  blau: 'hue-rotate(155deg) saturate(0.9)',
-  rosa: 'hue-rotate(-48deg) saturate(0.95)',
-  menta: 'hue-rotate(92deg) saturate(0.88)',
-};
+// In-memory sprite cache so flood-fill cutout + image_blend multiply runs only once per asset/color
+const cutoutCache = new Map<string, Promise<ImageData | null>>();
+const blendedUrlCache = new Map<string, string>();
+
+function parseHexRgb(hex: string): [number, number, number] {
+  const clean = hex.replace('#', '').trim();
+  if (clean.length === 3) {
+    return [
+      parseInt(clean[0] + clean[0], 16) || 255,
+      parseInt(clean[1] + clean[1], 16) || 255,
+      parseInt(clean[2] + clean[2], 16) || 255,
+    ];
+  }
+  if (clean.length === 6) {
+    return [
+      parseInt(clean.slice(0, 2), 16) || 255,
+      parseInt(clean.slice(2, 4), 16) || 255,
+      parseInt(clean.slice(4, 6), 16) || 255,
+    ];
+  }
+  return [255, 255, 255];
+}
+
+/**
+ * Flood-fills exterior near-white pixels starting from all 4 image edges so the
+ * mascot background becomes 100% transparent while interior whites (eyes, cheeks, faces)
+ * remain opaque and crisp.
+ */
+function removeExteriorWhiteBackground(imgData: ImageData): ImageData {
+  const { width, height, data } = imgData;
+  const visited = new Uint8Array(width * height);
+  const stack: number[] = [];
+
+  const isNearWhite = (idx: number): boolean => {
+    const p = idx * 4;
+    const r = data[p];
+    const g = data[p + 1];
+    const b = data[p + 2];
+    const a = data[p + 3];
+    if (a < 24) return true;
+    const maxC = Math.max(r, g, b);
+    const minC = Math.min(r, g, b);
+    return r >= 232 && g >= 232 && b >= 232 && maxC - minC <= 22;
+  };
+
+  const pushIfBg = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    const idx = y * width + x;
+    if (visited[idx]) return;
+    if (isNearWhite(idx)) {
+      visited[idx] = 1;
+      stack.push(idx);
+    }
+  };
+
+  for (let x = 0; x < width; x++) {
+    pushIfBg(x, 0);
+    pushIfBg(x, height - 1);
+  }
+  for (let y = 0; y < height; y++) {
+    pushIfBg(0, y);
+    pushIfBg(width - 1, y);
+  }
+
+  while (stack.length > 0) {
+    const idx = stack.pop()!;
+    const p = idx * 4;
+    data[p + 3] = 0;
+    const x = idx % width;
+    const y = (idx - x) / width;
+    pushIfBg(x + 1, y);
+    pushIfBg(x - 1, y);
+    pushIfBg(x, y + 1);
+    pushIfBg(x, y - 1);
+  }
+
+  // Soft anti-alias edge pass (1px halo fade on semi-white pixels touching transparency)
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const idx = y * width + x;
+      if (visited[idx]) continue;
+      const p = idx * 4;
+      const r = data[p];
+      const g = data[p + 1];
+      const b = data[p + 2];
+      if (r >= 220 && g >= 220 && b >= 220) {
+        const touchesBg =
+          visited[idx - 1] || visited[idx + 1] || visited[idx - width] || visited[idx + width];
+        if (touchesBg) {
+          data[p + 3] = Math.round(data[p + 3] * 0.25);
+        }
+      }
+    }
+  }
+
+  return imgData;
+}
+
+function loadCutoutImageData(src: string, hasWhiteBg: boolean): Promise<ImageData | null> {
+  const key = `${src}|${hasWhiteBg ? 'cut' : 'raw'}`;
+  const cached = cutoutCache.get(key);
+  if (cached) return cached;
+
+  const promise = new Promise<ImageData | null>((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const maxDim = 256;
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const w = Math.max(1, Math.round((img.naturalWidth || 1) * scale));
+        const h = Math.max(1, Math.round((img.naturalHeight || 1) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, w, h);
+        const imgData = ctx.getImageData(0, 0, w, h);
+        resolve(hasWhiteBg ? removeExteriorWhiteBackground(imgData) : imgData);
+      } catch {
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+
+  cutoutCache.set(key, promise);
+  return promise;
+}
+
+function renderImageBlendDataUrl(baseData: ImageData, blendHex: string, strengthPct: number): string {
+  const [br, bg, bb] = parseHexRgb(blendHex);
+  const strength = Math.max(0, Math.min(1, strengthPct / 100));
+  const canvas = document.createElement('canvas');
+  canvas.width = baseData.width;
+  canvas.height = baseData.height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return '';
+  const out = new ImageData(new Uint8ClampedArray(baseData.data), baseData.width, baseData.height);
+  const d = out.data;
+
+  // Apply real GameMaker-style multiplicative image_blend only on non-transparent pixels
+  if (!(br === 255 && bg === 255 && bb === 255) && strength > 0) {
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue;
+      const [nr, ng, nb] = applyImageBlendToRgb(d[i], d[i + 1], d[i + 2], br, bg, bb, strength);
+      d[i] = nr;
+      d[i + 1] = ng;
+      d[i + 2] = nb;
+    }
+  }
+  ctx.putImageData(out, 0, 0);
+  return canvas.toDataURL('image/png');
+}
 
 export function MascotAvatar({
+  mascotId = 'piu',
   variant = 'static',
   tint = 'groc',
+  blendColor,
+  blendStrength = 85,
   accessory = 'cap',
   size = 64,
   className = '',
-  alt = 'Mascota oficial de PiuApunts',
+  alt,
   floating = false,
+  roundedClassName = 'rounded-xl',
 }: MascotAvatarProps) {
-  const src = MASCOT_ASSETS[variant] || MASCOT_ASSETS.static;
-  const filter = TINT_FILTERS[tint] || 'none';
+  const def = getMascotDef(mascotId);
+  const resolvedBlendHex = (blendColor || tintLegacyToBlendHex(tint) || '#FFFFFF').toUpperCase();
+  const isNeutralBlend = resolvedBlendHex === '#FFFFFF' || blendStrength <= 0;
 
-  const isAnimatedGif = variant !== 'static';
+  // Only Piu uses the legacy animated GIFs when happy/thinking/celebrating and no custom blend is active
+  const usePiuGif =
+    def.id === 'piu' &&
+    isNeutralBlend &&
+    (variant === 'happy' || variant === 'thinking' || variant === 'celebrating');
+
+  const sourceForCanvas = def.src;
+  const cacheKey = `${sourceForCanvas}|${def.hasWhiteBackground ? '1' : '0'}|${resolvedBlendHex}|${blendStrength}`;
+  const [renderedSrc, setRenderedSrc] = useState<string | null>(() => {
+    if (usePiuGif) return MASCOT_ASSETS[variant] || def.src;
+    return blendedUrlCache.get(cacheKey) || null;
+  });
+
+  useEffect(() => {
+    if (usePiuGif) {
+      setRenderedSrc(MASCOT_ASSETS[variant] || def.src);
+      return;
+    }
+    const existing = blendedUrlCache.get(cacheKey);
+    if (existing) {
+      setRenderedSrc(existing);
+      return;
+    }
+    let cancelled = false;
+    loadCutoutImageData(sourceForCanvas, def.hasWhiteBackground).then((baseData) => {
+      if (cancelled || !baseData) return;
+      const dataUrl = renderImageBlendDataUrl(baseData, resolvedBlendHex, blendStrength);
+      if (dataUrl) {
+        if (blendedUrlCache.size > 120) blendedUrlCache.clear();
+        blendedUrlCache.set(cacheKey, dataUrl);
+        setRenderedSrc(dataUrl);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [usePiuGif, variant, def.src, def.hasWhiteBackground, sourceForCanvas, resolvedBlendHex, blendStrength, cacheKey]);
+
+  const animClass =
+    variant === 'writing'
+      ? 'piu-mascot-write'
+      : variant === 'celebrating'
+        ? 'piu-mascot-celebrate'
+        : variant === 'thinking'
+          ? 'piu-mascot-think'
+          : floating
+            ? 'piu-mascot-float'
+            : '';
+
+  const fallbackBlendFilter = !renderedSrc && !isNeutralBlend ? 'saturate(1.15)' : 'none';
+  const showBadge = accessory !== 'cap' && size >= 40;
 
   return (
     <div
       className={`relative inline-flex items-center justify-center shrink-0 select-none ${
-        isAnimatedGif
-          ? 'rounded-2xl bg-[#FFFDF7] dark:bg-[#FDF6DE] p-1 border border-[var(--piu-border)] dark:border-white/15 shadow-xs'
+        usePiuGif
+          ? `${roundedClassName} bg-[#FFFDF7] dark:bg-[#FDF6DE] p-1 border border-[var(--piu-border)] dark:border-white/15 shadow-xs`
           : ''
-      } ${floating ? 'piu-mascot-float' : ''} ${className}`}
+      } ${animClass} ${className}`}
       style={{ width: size, height: size }}
     >
       <img
-        src={src}
-        alt={alt}
+        src={renderedSrc || sourceForCanvas}
+        alt={alt || `Mascota ${def.name} de PiuApunts`}
         referrerPolicy="no-referrer"
-        className={`w-full h-full object-contain ${isAnimatedGif ? 'rounded-xl mix-blend-multiply' : 'rounded-xl'}`}
-        style={{ filter }}
+        className={`w-full h-full object-contain ${
+          usePiuGif
+            ? `${roundedClassName} mix-blend-multiply`
+            : `${roundedClassName} ${!renderedSrc && def.hasWhiteBackground ? 'mix-blend-multiply dark:mix-blend-normal' : ''}`
+        }`}
+        style={!renderedSrc ? { filter: fallbackBlendFilter } : undefined}
       />
-      {accessory !== 'cap' && (
+      {showBadge && (
         <span
           aria-hidden="true"
-          className="absolute -bottom-1 -right-1 text-[11px] font-bold bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] px-1.5 py-0.5 rounded-md border border-white dark:border-[#162130] leading-none"
+          className="absolute -bottom-1 -right-1 text-[10px] font-bold bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] px-1.5 py-0.5 rounded-md border border-white dark:border-[#162130] leading-none"
         >
           {accessory === 'ulleres'
             ? 'OO'

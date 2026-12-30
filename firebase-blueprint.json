@@ -49,6 +49,31 @@
           "type": "string",
           "maxLength": 100
         },
+        "schoolLocation": {
+          "type": "string",
+          "maxLength": 220
+        },
+        "mascotName": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "mascotTint": {
+          "type": "string",
+          "enum": ["groc", "blanc", "blau", "rosa", "menta"]
+        },
+        "mascotAccessory": {
+          "type": "string",
+          "enum": ["cap", "ulleres", "corbata", "gorra", "brillantor"]
+        },
+        "language": {
+          "type": "string",
+          "enum": ["ca", "va", "es", "gl", "eu", "oc", "en", "pt", "ar"]
+        },
+        "subjects": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 64 },
+          "maxItems": 16
+        },
         "streak": {
           "type": "integer"
         },
@@ -241,6 +266,66 @@
         }
       },
       "required": ["ownerId", "subjectId", "topic", "correct", "total", "durationSec", "createdAt"]
+    },
+    "AiChatThread": {
+      "title": "AiChatThread",
+      "description": "Saved AI study chat history grouped by subject and topic for each student.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "subjectId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "topic": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "messagesJson": {
+          "type": "string",
+          "maxLength": 60000
+        },
+        "messageCount": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "subjectId", "topic", "messagesJson", "messageCount", "updatedAt"]
+    },
+    "AndroidAppConfig": {
+      "title": "AndroidAppConfig",
+      "description": "Public APK download metadata writable exclusively by the verified admin email.",
+      "type": "object",
+      "properties": {
+        "downloadUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["downloadUrl", "updatedBy", "updatedAt"]
     }
   },
   "firestore": {
@@ -263,6 +348,14 @@
     "/users/{userId}/quizResults/{resultId}": {
       "schema": { "$ref": "#/entities/QuizResult" },
       "description": "Adaptive learning quiz history scoped strictly to the owning user."
+    },
+    "/users/{userId}/aiChats/{chatId}": {
+      "schema": { "$ref": "#/entities/AiChatThread" },
+      "description": "AI study chat history organized by subject and topic, scoped strictly to the owning user."
+    },
+    "/appConfig/{docId}": {
+      "schema": { "$ref": "#/entities/AndroidAppConfig" },
+      "description": "Global app download config readable by anyone and writable only by verified admin androneogamer@gmail.com."
     }
   }
 }
