@@ -6,7 +6,10 @@ import type {
   UserProfile,
 } from '../types/piu';
 
-export const STREAK_FREEZE_COST = 120;
+export const STREAK_FREEZE_COST = 200;
+export const COLOR_UNLOCK_COST = 100;
+export const NOTE_UPLOAD_POINTS = 10;
+export const DAILY_STUDY_STREAK_POINTS = 15;
 export const MAX_STREAK_FREEZES = 3;
 export const DAILY_XP_GOAL = 120;
 
@@ -29,12 +32,63 @@ export function getEffectiveSpendablePoints(profile: Pick<UserProfile, 'points' 
   return Math.max(0, Math.floor(profile.points || 0));
 }
 
-export function getUnlockedMascots(profile: Pick<UserProfile, 'unlockedMascots'>): MascotId[] {
-  const base: MascotId[] = Array.isArray(profile.unlockedMascots)
-    ? profile.unlockedMascots.filter(Boolean)
-    : ['piu'];
-  if (!base.includes('piu')) base.unshift('piu');
+export function getUnlockedMascots(profile: Pick<UserProfile, 'unlockedMascots'>): Exclude<MascotId, 'none'>[] {
+  const base = Array.isArray(profile.unlockedMascots)
+    ? profile.unlockedMascots.filter(
+        (id): id is Exclude<MascotId, 'none'> => Boolean(id) && id !== 'none',
+      )
+    : [];
   return Array.from(new Set(base));
+}
+
+export function getPurchasedBlendColors(
+  profile: Pick<UserProfile, 'purchasedBlendColors'>,
+): string[] {
+  const raw = Array.isArray(profile.purchasedBlendColors) ? profile.purchasedBlendColors : [];
+  const normalized = raw
+    .map((c) => String(c || '').trim().toUpperCase())
+    .filter((c) => /^#[0-9A-F]{6}$/.test(c));
+  if (!normalized.includes('#FFFFFF')) {
+    normalized.unshift('#FFFFFF');
+  }
+  return Array.from(new Set(normalized));
+}
+
+/**
+ * Applies an exact signed points delta (+ or -).
+ * Total ranking points and spendable balance never drop below 0.
+ */
+export function applyPointsDelta(
+  profile: UserProfile,
+  delta: number,
+  label: string,
+  dateKey: string = getTodayKey(),
+): { profile: UserProfile; delta: number } {
+  const rounded = Math.round(delta);
+  const currentTotal = Math.max(0, Math.floor(profile.points || 0));
+  const currentSpendable = getEffectiveSpendablePoints(profile);
+  const nextTotal = Math.max(0, currentTotal + rounded);
+  const nextSpendable = Math.max(0, currentSpendable + rounded);
+  const currentDaily = profile.dailyXpDate === dateKey ? Math.max(0, profile.dailyXp || 0) : 0;
+
+  const entry = {
+    id: `xp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    label,
+    amount: rounded,
+    createdAt: new Date().toISOString(),
+  };
+
+  return {
+    delta: rounded,
+    profile: {
+      ...profile,
+      points: nextTotal,
+      spendablePoints: nextSpendable,
+      dailyXp: Math.max(0, currentDaily + rounded),
+      dailyXpDate: dateKey,
+      xpHistory: [entry, ...(profile.xpHistory || [])].slice(0, 20),
+    },
+  };
 }
 
 export function applyPointsReward(
@@ -46,32 +100,61 @@ export function applyPointsReward(
   const safeBase = Math.max(0, Math.round(basePoints));
   const multiplier = getStreakMultiplier(profile.streak);
   const awarded = Math.max(1, Math.round(safeBase * multiplier));
-  const currentSpendable = getEffectiveSpendablePoints(profile);
-  const currentDaily = profile.dailyXpDate === dateKey ? Math.max(0, profile.dailyXp || 0) : 0;
-  const entry = {
-    id: `xp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-    label,
-    amount: awarded,
-    createdAt: new Date().toISOString(),
-  };
-
+  const updated = applyPointsDelta(profile, awarded, label, dateKey);
   return {
     awarded,
     multiplier,
-    profile: {
-      ...profile,
-      points: Math.max(0, (profile.points || 0) + awarded),
-      spendablePoints: currentSpendable + awarded,
-      dailyXp: currentDaily + awarded,
-      dailyXpDate: dateKey,
-      xpHistory: [entry, ...(profile.xpHistory || [])].slice(0, 15),
-    },
+    profile: updated.profile,
   };
+}
+
+/**
+ * Scoring rules for quizzes / tests:
+ * - 100% -> +40 pt
+ * - >= 50% -> +20 pt
+ * - < 50% -> -20 pt
+ */
+export function scoreTestPoints(correct: number, total: number): number {
+  if (total <= 0) return 0;
+  const ratio = correct / total;
+  if (ratio >= 1) return 40;
+  if (ratio >= 0.5) return 20;
+  return -20;
+}
+
+/**
+ * Scoring rules for AI-graded open written challenges (0-10):
+ * - 5/10 -> +20 pt, scaling linearly up to 10/10 -> +40 pt
+ * - < 5/10 -> subtracts between -5 and -20 pt
+ */
+export function scoreOpenChallengePoints(score0to10: number): number {
+  const score = Math.max(0, Math.min(10, score0to10));
+  if (score >= 5) {
+    return 20 + Math.round(((score - 5) / 5) * 20);
+  }
+  return -(5 + Math.round(((5 - score) / 5) * 15));
+}
+
+/**
+ * Competitive multiplayer challenge scoring:
+ * - Tie for 1st: +10 pt
+ * - Winner among N >= 2 players: max(20, N * 10) pt (2p -> +20, 3p -> +30, etc.)
+ * - Non-winner: -10 pt
+ */
+export function scoreMultiplayerDuelPoints(params: {
+  participantCount: number;
+  isWinner: boolean;
+  isTieForFirst?: boolean;
+}): number {
+  const count = Math.max(2, Math.floor(params.participantCount));
+  if (params.isTieForFirst) return 10;
+  if (params.isWinner) return Math.max(20, count * 10);
+  return -10;
 }
 
 export function unlockMascotWithPoints(
   profile: UserProfile,
-  mascotId: MascotId,
+  mascotId: Exclude<MascotId, 'none'>,
   cost: number,
 ): { ok: boolean; profile: UserProfile; error?: 'already_unlocked' | 'insufficient_points' } {
   const unlocked = getUnlockedMascots(profile);
@@ -83,13 +166,54 @@ export function unlockMascotWithPoints(
   if (balance < safeCost) {
     return { ok: false, profile, error: 'insufficient_points' };
   }
+  const nextProfile: UserProfile = {
+    ...profile,
+    spendablePoints: balance - safeCost,
+    unlockedMascots: [...unlocked, mascotId],
+    mascotId,
+  };
+  return { ok: true, profile: nextProfile };
+}
+
+export function unlockBlendColorWithPoints(
+  profile: UserProfile,
+  rawHex: string,
+  cost: number = COLOR_UNLOCK_COST,
+): {
+  ok: boolean;
+  profile: UserProfile;
+  alreadyOwned: boolean;
+  error?: 'invalid_color' | 'insufficient_points';
+} {
+  const hex = rawHex.trim().toUpperCase();
+  if (!/^#[0-9A-F]{6}$/.test(hex)) {
+    return { ok: false, profile, alreadyOwned: false, error: 'invalid_color' };
+  }
+  const owned = getPurchasedBlendColors(profile);
+  if (owned.includes(hex)) {
+    return {
+      ok: true,
+      alreadyOwned: true,
+      profile: {
+        ...profile,
+        mascotBlendColor: hex,
+        purchasedBlendColors: owned,
+      },
+    };
+  }
+  const balance = getEffectiveSpendablePoints(profile);
+  const safeCost = Math.max(0, Math.floor(cost));
+  if (balance < safeCost) {
+    return { ok: false, profile, alreadyOwned: false, error: 'insufficient_points' };
+  }
   return {
     ok: true,
+    alreadyOwned: false,
     profile: {
       ...profile,
       spendablePoints: balance - safeCost,
-      unlockedMascots: [...unlocked, mascotId],
-      mascotId,
+      mascotBlendColor: hex,
+      purchasedBlendColors: [...owned, hex],
     },
   };
 }
@@ -123,7 +247,10 @@ function dayDiff(fromDateKey: string, toDateKey: string): number {
   return Math.round((b - a) / 86_400_000);
 }
 
-export function claimDailyBonus(
+/**
+ * Completes today's focus study session, sets calendar flame, increments streak, and grants points.
+ */
+export function completeDailyStudyStreak(
   profile: UserProfile,
   todayKey: string = getTodayKey(),
 ): {
@@ -131,12 +258,23 @@ export function claimDailyBonus(
   profile: UserProfile;
   awarded: number;
   usedFreeze: boolean;
-  error?: 'already_claimed';
+  alreadyCompletedToday: boolean;
 } {
-  if (profile.lastDailyClaimDate === todayKey) {
-    return { ok: false, profile, awarded: 0, usedFreeze: false, error: 'already_claimed' };
+  const completedDates = Array.isArray(profile.completedStreakDates)
+    ? Array.from(new Set(profile.completedStreakDates))
+    : [];
+
+  if (profile.lastDailyClaimDate === todayKey || completedDates.includes(todayKey)) {
+    return {
+      ok: true,
+      profile,
+      awarded: 0,
+      usedFreeze: false,
+      alreadyCompletedToday: true,
+    };
   }
-  let nextStreak = Math.max(1, profile.streak || 0);
+
+  let nextStreak = Math.max(0, profile.streak || 0);
   let nextFreezes = Math.max(0, profile.streakFreezes || 0);
   let usedFreeze = false;
 
@@ -155,32 +293,30 @@ export function claimDailyBonus(
     nextStreak = Math.max(1, nextStreak + 1);
   }
 
-  // Every 7-day milestone grants a bonus streak freeze shield (up to max)
-  if (nextStreak > 0 && nextStreak % 7 === 0 && nextFreezes < MAX_STREAK_FREEZES) {
-    nextFreezes += 1;
-  }
-
-  const baseBonus = 25 + Math.min(25, Math.floor(nextStreak / 3) * 5);
-  const updatedBase: UserProfile = {
+  const nextDates = Array.from(new Set([...completedDates, todayKey])).sort();
+  const baseProfile: UserProfile = {
     ...profile,
     streak: nextStreak,
     streakFreezes: nextFreezes,
     lastDailyClaimDate: todayKey,
+    completedStreakDates: nextDates,
   };
-  const rewarded = applyPointsReward(updatedBase, baseBonus, 'Bonus diari de ratxa', todayKey);
+  const updated = applyPointsDelta(
+    baseProfile,
+    DAILY_STUDY_STREAK_POINTS,
+    `Sessió d'estudi completada (${profile.dailyStudyMinutes || 25} min)`,
+    todayKey,
+  );
 
   return {
     ok: true,
-    profile: rewarded.profile,
-    awarded: rewarded.awarded,
+    profile: updated.profile,
+    awarded: DAILY_STUDY_STREAK_POINTS,
     usedFreeze,
+    alreadyCompletedToday: false,
   };
 }
 
-/**
- * Deterministic email-based chat ID matching Firestore chats/{chatId} style.
- * Normalizes emails so `A@x.com` + `B@x.com` always maps to the same thread.
- */
 export function makeEmailChatId(emailA: string, emailB: string): string {
   const clean = (e: string) =>
     e
@@ -191,10 +327,6 @@ export function makeEmailChatId(emailA: string, emailB: string): string {
   return `dm_${pair[0]}__${pair[1]}`.slice(0, 120);
 }
 
-/**
- * Safe compact URL encoding/decoding for shareable challenges so invite links work
- * seamlessly across Web AND offline/demo accounts as well as Firestore.
- */
 function toBase64Url(str: string): string {
   const bytes = new TextEncoder().encode(str);
   let binary = '';
@@ -263,10 +395,24 @@ export function decodeShareableChallenge(token: string): ShareableChallenge | nu
       topic: String(raw.tp || 'General'),
       creatorName: String(raw.cn || 'Estudiant'),
       creatorEmail: String(raw.ce || ''),
-      creatorMascotId: (raw.cm || 'piu') as MascotId,
+      creatorMascotId: (raw.cm || 'none') as MascotId,
       creatorBlendColor: String(raw.cb || '#FFFFFF'),
       creatorScore: typeof raw.cs === 'number' ? raw.cs : null,
       creatorTimeSec: typeof raw.ct === 'number' ? raw.ct : null,
+      participants:
+        typeof raw.cs === 'number'
+          ? [
+              {
+                email: String(raw.ce || ''),
+                name: String(raw.cn || 'Estudiant'),
+                mascotId: (raw.cm || 'none') as MascotId,
+                mascotBlendColor: String(raw.cb || '#FFFFFF'),
+                score: raw.cs,
+                timeSec: raw.ct || 0,
+                finishedAt: new Date().toISOString(),
+              },
+            ]
+          : [],
       questions: raw.q.map((item, idx) => ({
         id: `shq-${idx}`,
         question: String(item.q || ''),
@@ -296,10 +442,6 @@ export function buildChallengeShareUrl(
   return url.toString();
 }
 
-/**
- * Classifies an attached file into the best matching subject & topic based on keywords.
- * Used as an instant deterministic fallback alongside AI auto-classification.
- */
 export function detectSubjectAndTopicHeuristic(
   fileName: string,
   textHint: string,
@@ -316,6 +458,8 @@ export function detectSubjectAndTopicHeuristic(
     { id: 'biologia', words: ['adn', 'dna', 'genètic', 'mendel', 'cèl·lul', 'biolog', 'geolog', 'ecosistem', 'mitosi', 'evoluc'] },
     { id: 'tecnologia', words: ['ohm', 'circuit', 'led', 'resist', 'tecnolog', 'arduino', 'robot', 'programac', 'electron'] },
     { id: 'fisica-quimica', words: ['física', 'fisica', 'químic', 'quimic', 'àtom', 'atom', 'newton', 'força', 'energia', 'mol', 'velocit'] },
+    { id: 'frances', words: ['français', 'francès', 'être', 'avoir', 'passé composé'] },
+    { id: 'musica', words: ['música', 'musica', 'compàs', 'solfeig', 'mozart', 'barroc'] },
   ];
 
   let matchedId = fallbackSubjectId;
@@ -347,9 +491,6 @@ export function detectSubjectAndTopicHeuristic(
   return { subjectId: subj?.id || fallbackSubjectId, topic: matchedTopic };
 }
 
-/**
- * Pure RGB multiplicative `image_blend` matching GameMaker Studio's `image_blend`.
- */
 export function applyImageBlendToRgb(
   r: number,
   g: number,

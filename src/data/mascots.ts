@@ -1,7 +1,7 @@
 import type { AppLanguage, MascotId } from '../types/piu';
 
 export interface MascotDefinition {
-  id: MascotId;
+  id: Exclude<MascotId, 'none'>;
   name: string;
   tagline: string;
   description: string;
@@ -10,90 +10,186 @@ export interface MascotDefinition {
   src: string;
   hasWhiteBackground: boolean;
   accentColor: string;
-  rarity: 'inicial' | 'comu' | 'rar' | 'epic';
+  catchphrase: Record<AppLanguage, string>;
 }
 
+/**
+ * Exact mascot order & pricing:
+ * PiuSavi (100 pt) -> Borradog (500 pt) -> Waka Paint (750 pt) -> PlumaGrafica (1000 pt) -> GATIA (5000 pt)
+ */
 export const MASCOT_CATALOG: MascotDefinition[] = [
   {
     id: 'piu',
-    name: 'Piu (Pollibro)',
-    tagline: 'Cada llibre és una porta a un món nou',
+    name: 'PiuSavi',
+    tagline: 'Cada llibre suma punts',
     description:
-      'El pollet oficial de PiuApunts. Amigable, expressiu i sempre a punt per ajudar-te a estudiar una mica cada dia.',
+      'El pollito de PiuApunts. Clar, ràpid i perfecte per començar a organitzar els apunts.',
     specialty: 'Organització diària i ratxes',
-    cost: 0,
+    cost: 100,
     src: '/assets/aistudio/chickstatic_dd7aad42.png',
     hasWhiteBackground: true,
     accentColor: '#F5C84C',
-    rarity: 'inicial',
-  },
-  {
-    id: 'gatia',
-    name: 'GATIA',
-    tagline: 'No deixis mai de preguntar',
-    description:
-      'Amant de la informàtica i les matemàtiques. Curiosa, enèrgica i escurridissa: alimenta-la amb bones preguntes!',
-    specialty: 'Matemàtiques, tecnologia i IA',
-    cost: 150,
-    src: '/assets/aistudio/GATIA_7cf3c5d4.png',
-    hasWhiteBackground: true,
-    accentColor: '#38BDF8',
-    rarity: 'comu',
+    catchphrase: {
+      ca: 'Piu!',
+      va: 'Piu!',
+      es: 'Pío!',
+      gl: 'Pío!',
+      eu: 'Txio!',
+      oc: 'Piu!',
+      en: 'Cheep!',
+      pt: 'Piu!',
+      fr: 'Piou!',
+      it: 'Pio!',
+      de: 'Piep!',
+      zh: '啾！',
+      ar: 'بيو!',
+    },
   },
   {
     id: 'borradog',
     name: 'Borradog',
-    tagline: 'Tot ho corregeix amb bon humor',
+    tagline: 'Zero errors abans de l’examen',
     description:
-      'Perfeccionista i entranyable. Revisa els teus apunts i tasques amb ull crític perquè no se t’escapi ni un detall.',
+      'Repassa exercicis i corregeix dubtes perquè no fallis ni una pregunta fàcil.',
     specialty: 'Repàs d’exàmens i correccions',
-    cost: 220,
+    cost: 500,
     src: '/assets/aistudio/Borradog_8aea0715.png',
     hasWhiteBackground: true,
     accentColor: '#D97706',
-    rarity: 'comu',
-  },
-  {
-    id: 'plumagrafica',
-    name: 'PlumaGrafica',
-    tagline: 'Expandeix les ales i crea',
-    description:
-      'Amable, creativa i amant de l’art i l’escriptura. Ideal per a redaccions, resums visuals i projectes.',
-    specialty: 'Llengües, redaccions i esquemes',
-    cost: 300,
-    src: '/assets/aistudio/PlumaGrafica_d49e6d09.png',
-    hasWhiteBackground: true,
-    accentColor: '#EAB308',
-    rarity: 'rar',
+    catchphrase: {
+      ca: 'Guau, repassem-ho!',
+      va: 'Guau, repassem-ho!',
+      es: 'Guau, vamos a ello!',
+      gl: 'Guau, repasémolo!',
+      eu: 'Au, berrikus dezagun!',
+      oc: 'Guau, vegem-acò!',
+      en: 'Woof, let’s check it!',
+      pt: 'Au, vamos rever!',
+      fr: 'Ouaf, on regarde ça!',
+      it: 'Bau, rivediamolo!',
+      de: 'Wuff, schauen wir rein!',
+      zh: '汪，我们来看看！',
+      ar: 'هاو، لنراجع ذلك!',
+    },
   },
   {
     id: 'wakapaint',
     name: 'Waka Paint',
-    tagline: 'L’art també és una forma d’aprendre',
+    tagline: 'Idees clares i a tot color',
     description:
-      'Curiós i ple de colors vibrants. Deixa que les teves idees i mapes conceptuals parlin per tu!',
-    specialty: 'Mapes conceptuals i creativitat',
-    cost: 420,
+      'Converteix qualsevol tema dens en mapes conceptuals fàcils de recordar.',
+    specialty: 'Mapes conceptuals i esquemes',
+    cost: 750,
     src: '/assets/aistudio/Waka_Paint_17116223.png',
     hasWhiteBackground: true,
     accentColor: '#22C55E',
-    rarity: 'epic',
+    catchphrase: {
+      ca: 'A tot color!',
+      va: 'A tot color!',
+      es: 'A todo color!',
+      gl: 'A toda cor!',
+      eu: 'Kolore bizian!',
+      oc: 'A tota color!',
+      en: 'In full color!',
+      pt: 'A toda a cor!',
+      fr: 'En couleur!',
+      it: 'A tutto colore!',
+      de: 'Volle Farbe!',
+      zh: '多彩解析！',
+      ar: 'بكل الألوان!',
+    },
+  },
+  {
+    id: 'plumagrafica',
+    name: 'PlumaGrafica',
+    tagline: 'Redaccions i apunts ben estructurats',
+    description:
+      'T’ajuda a sintetitzar textos llargs, comentaris i treballs sense donar voltes.',
+    specialty: 'Llengües, redaccions i resums',
+    cost: 1000,
+    src: '/assets/aistudio/PlumaGrafica_d49e6d09.png',
+    hasWhiteBackground: true,
+    accentColor: '#EAB308',
+    catchphrase: {
+      ca: 'Ben apuntat!',
+      va: 'Ben apuntat!',
+      es: 'Apuntado!',
+      gl: 'Ben apuntado!',
+      eu: 'Ondo apuntatuta!',
+      oc: 'Plan notat!',
+      en: 'Noted!',
+      pt: 'Anotado!',
+      fr: 'Bien noté!',
+      it: 'Segnato!',
+      de: 'Notiert!',
+      zh: '记好了！',
+      ar: 'تم التدوين!',
+    },
+  },
+  {
+    id: 'gatia',
+    name: 'GATIA',
+    tagline: 'Càlculs i codi al mil·límetre',
+    description:
+      'La gata robot definitiva per a mates, física, química i tecnologia.',
+    specialty: 'Matemàtiques, ciències i tecnologia',
+    cost: 5000,
+    src: '/assets/aistudio/GATIA_7cf3c5d4.png',
+    hasWhiteBackground: true,
+    accentColor: '#38BDF8',
+    catchphrase: {
+      ca: 'Miau, dades llestes!',
+      va: 'Miau, dades llestes!',
+      es: 'Miau, cálculo listo!',
+      gl: 'Miau, datos listos!',
+      eu: 'Miau, kalkulua prest!',
+      oc: 'Miau, donadas prèstas!',
+      en: 'Meow, data ready!',
+      pt: 'Miau, tudo calculado!',
+      fr: 'Miaou, calculs prêts!',
+      it: 'Miao, calcoli pronti!',
+      de: 'Miau, Daten bereit!',
+      zh: '喵，计算就绪！',
+      ar: 'مياو، البيانات جاهزة!',
+    },
   },
 ];
 
-export const MASCOT_MAP: Record<MascotId, MascotDefinition> = MASCOT_CATALOG.reduce(
+export const MASCOT_MAP: Record<Exclude<MascotId, 'none'>, MascotDefinition> = MASCOT_CATALOG.reduce(
   (acc, item) => {
     acc[item.id] = item;
     return acc;
   },
-  {} as Record<MascotId, MascotDefinition>,
+  {} as Record<Exclude<MascotId, 'none'>, MascotDefinition>,
 );
 
-export function getMascotDef(id?: MascotId | string): MascotDefinition {
-  if (id && id in MASCOT_MAP) {
-    return MASCOT_MAP[id as MascotId];
+export function getMascotDef(id?: MascotId | string): MascotDefinition | null {
+  if (!id || id === 'none') return null;
+  if (id in MASCOT_MAP) {
+    return MASCOT_MAP[id as Exclude<MascotId, 'none'>];
   }
-  return MASCOT_MAP.piu;
+  return null;
+}
+
+export function getMascotCatchphrase(id: MascotId | undefined, lang: AppLanguage): string {
+  const def = getMascotDef(id);
+  if (!def) return '';
+  return def.catchphrase[lang] || def.catchphrase.ca;
+}
+
+export function applyMascotCatchphrase(
+  text: string,
+  mascotId: MascotId | undefined,
+  lang: AppLanguage,
+): string {
+  const phrase = getMascotCatchphrase(mascotId, lang);
+  if (!phrase) return text;
+  const trimmed = text.trim();
+  if (!trimmed) return text;
+  if (trimmed.toLowerCase().startsWith(phrase.toLowerCase().slice(0, 4))) {
+    return text;
+  }
+  return `${phrase} ${trimmed}`;
 }
 
 export interface ImageBlendPreset {
@@ -104,18 +200,18 @@ export interface ImageBlendPreset {
 
 /**
  * GameMaker-style `image_blend` presets.
- * `#FFFFFF` leaves sprite colors completely untouched.
+ * `#FFFFFF` is always free; unlocking any other preset or custom hex costs 100 pt.
  */
 export const IMAGE_BLEND_PRESETS: ImageBlendPreset[] = [
   { id: 'original', label: 'Original', hex: '#FFFFFF' },
-  { id: 'or', label: 'Or solar', hex: '#FFD670' },
+  { id: 'or', label: 'Or', hex: '#FFD670' },
   { id: 'cel', label: 'Blau cel', hex: '#7DD3FC' },
-  { id: 'rosa', label: 'Rosa pastel', hex: '#FDA4AF' },
-  { id: 'menta', label: 'Verd menta', hex: '#6EE7B7' },
+  { id: 'rosa', label: 'Rosa', hex: '#FDA4AF' },
+  { id: 'menta', label: 'Menta', hex: '#6EE7B7' },
   { id: 'lavanda', label: 'Lavanda', hex: '#C4B5FD' },
   { id: 'corall', label: 'Corall', hex: '#FDBA74' },
   { id: 'gel', label: 'Blau gel', hex: '#BFDBFE' },
-  { id: 'nit', label: 'Gris plata', hex: '#CBD5E1' },
+  { id: 'nit', label: 'Plata', hex: '#CBD5E1' },
 ];
 
 export function tintLegacyToBlendHex(tint?: string): string {
@@ -134,67 +230,68 @@ export function tintLegacyToBlendHex(tint?: string): string {
   }
 }
 
-export function getAiThinkingPhrases(language: AppLanguage, mascotName: string): string[] {
-  const m = mascotName.trim() || 'Piu';
+export function getAiThinkingPhrases(
+  language: AppLanguage,
+  mascotId?: MascotId,
+  mascotName?: string,
+): string[] {
+  if (!mascotId || mascotId === 'none') {
+    return ['...'];
+  }
+  const def = getMascotDef(mascotId);
+  const m = (mascotName && mascotName.trim()) || def?.name || 'PiuSavi';
   if (language === 'es') {
     return [
-      `${m} está leyendo tus apuntes con lupa...`,
+      `${m} está revisando tus apuntes...`,
       `${m} está conectando las ideas clave...`,
-      `${m} está escribiendo una explicación paso a paso...`,
-      `Preparando ejemplos claros para que lo entiendas a la primera...`,
-      `Casi listo... ¡dando los últimos retoques!`,
+      `${m} está redactando la explicación...`,
+      `Casi listo...`,
     ];
   }
   if (language === 'en') {
     return [
-      `${m} is reviewing your notes carefully...`,
+      `${m} is checking your notes...`,
       `${m} is connecting the key ideas...`,
-      `${m} is writing a step-by-step explanation...`,
-      `Finding clear examples so it clicks right away...`,
-      `Almost ready... polishing the final answer!`,
+      `${m} is writing the explanation...`,
+      `Almost ready...`,
     ];
   }
-  if (language === 'pt') {
+  if (language === 'fr') {
     return [
-      `${m} está a ler os teus apontamentos...`,
-      `${m} está a ligar as ideias principais...`,
-      `${m} está a escrever uma explicação passo a passo...`,
-      `A preparar exemplos claros para ti...`,
-      `Quase pronto... a afinar os detalhes!`,
+      `${m} analyse tes notes...`,
+      `${m} relie les notions clés...`,
+      `${m} rédige l'explication...`,
+      `Presque prêt...`,
     ];
   }
-  if (language === 'gl') {
+  if (language === 'it') {
     return [
-      `${m} está lendo os teus apuntes...`,
-      `${m} está conectando as ideas clave...`,
-      `${m} está escribindo unha explicación paso a paso...`,
-      `Preparando exemplos claros...`,
-      `Case listo... dando os últimos retoques!`,
+      `${m} sta controllando gli appunti...`,
+      `${m} collega i concetti chiave...`,
+      `${m} sta scrivendo la spiegazione...`,
+      `Quasi pronto...`,
     ];
   }
-  if (language === 'eu') {
+  if (language === 'de') {
     return [
-      `${m} zure apunteak aztertzen ari da...`,
-      `${m} ideia nagusiak lotzen ari da...`,
-      `${m} pausoz pauso azalpena idazten ari da...`,
-      `Adibide argiak prestatzen...`,
-      `Ia prest... azken ukituak ematen!`,
+      `${m} prüft deine Notizen...`,
+      `${m} verknüpft die Kernideen...`,
+      `${m} schreibt die Erklärung...`,
+      `Fast fertig...`,
     ];
   }
-  if (language === 'ar') {
+  if (language === 'zh') {
     return [
-      `${m} يراجع ملاحظاتك بعناية...`,
-      `${m} يربط الأفكار الأساسية...`,
-      `${m} يكتب لك شرحًا خطوة بخطوة...`,
-      `جارٍ تجهيز أمثلة واضحة...`,
-      `اقتربنا من الانتهاء...`,
+      `${m} 正在查看你的笔记...`,
+      `${m} 正在整理核心知识点...`,
+      `${m} 正在生成清晰讲解...`,
+      `马上就好...`,
     ];
   }
   return [
-    `${m} està repassant els teus apunts amb lupa...`,
+    `${m} està revisant els teus apunts...`,
     `${m} està connectant les idees clau...`,
-    `${m} està escrivint una explicació pas a pas...`,
-    `Buscant exemples clars perquè ho entenguis a la primera...`,
-    `Gairebé llest... donant els últims retocs!`,
+    `${m} està escrivint l’explicació...`,
+    `Gairebé llest...`,
   ];
 }

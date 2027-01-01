@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Award, CheckCircle2, Flame, Save, School, Trophy } from 'lucide-react';
+import { Award, CheckCircle2, Clock, Flame, Save, School, Trophy } from 'lucide-react';
 import { CATALUNYA_LOCATIONS, EDUCATION_STAGES } from '../../data/catalunya';
 import { INJUÈ_TEAM, MASCOT_ASSETS, SURVEY_REAL_RESULTS } from '../../data/seedData';
 import { getTranslations } from '../../i18n/translations';
@@ -33,6 +33,7 @@ export function ProfileView({
   const [province, setProvince] = useState(profile.province);
   const [comarca, setComarca] = useState(profile.comarca);
   const [municipality, setMunicipality] = useState(profile.municipality);
+  const [dailyStudyMinutes, setDailyStudyMinutes] = useState(profile.dailyStudyMinutes || 25);
   const [savedMsg, setSavedMsg] = useState('');
 
   const comarques = Object.keys(CATALUNYA_LOCATIONS[province] || {});
@@ -52,10 +53,11 @@ export function ProfileView({
       province,
       comarca,
       municipality,
+      dailyStudyMinutes: Math.max(5, Math.min(180, dailyStudyMinutes)),
       schoolLocation: schoolLocation.trim() || `${municipality}, ${comarca} (${province})`,
       isDemoData: false,
     });
-    setSavedMsg('Perfil actualitzat correctament.');
+    setSavedMsg('Perfil actualitzat.');
     setTimeout(() => setSavedMsg(''), 3000);
   };
 
@@ -271,6 +273,41 @@ export function ProfileView({
               placeholder={t.directSchoolLocationPlaceholder}
               className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-2 text-sm"
             />
+          </div>
+          <div className="md:col-span-2 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-bold text-[var(--piu-navy)] flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5 text-[#55B8A7]" />
+                Objectiu diari d&apos;estudi per activar la ratxa
+              </p>
+              <p className="text-[11px] text-[var(--piu-text-muted)] mt-0.5">
+                Tria quants minuts vols dedicar cada dia al temporitzador d&apos;estudi.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {[15, 25, 45, 60].map((mins) => (
+                <button
+                  key={mins}
+                  type="button"
+                  onClick={() => setDailyStudyMinutes(mins)}
+                  className={`rounded-lg px-2.5 py-1.5 text-xs font-bold cursor-pointer border ${
+                    dailyStudyMinutes === mins
+                      ? 'bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] border-transparent'
+                      : 'border-[var(--piu-border)] text-[var(--piu-navy)]'
+                  }`}
+                >
+                  {mins}m
+                </button>
+              ))}
+              <input
+                type="number"
+                min={5}
+                max={180}
+                value={dailyStudyMinutes}
+                onChange={(e) => setDailyStudyMinutes(Math.max(5, Math.min(180, Number(e.target.value) || 25)))}
+                className="w-16 rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] px-2 py-1 text-xs font-bold text-center tabular-nums"
+              />
+            </div>
           </div>
         </div>
 

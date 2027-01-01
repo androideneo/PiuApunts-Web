@@ -67,12 +67,12 @@
         },
         "language": {
           "type": "string",
-          "enum": ["ca", "va", "es", "gl", "eu", "oc", "en", "pt", "ar"]
+          "enum": ["ca", "va", "es", "gl", "eu", "oc", "en", "pt", "fr", "it", "de", "zh", "ar"]
         },
         "subjects": {
           "type": "array",
           "items": { "type": "string", "maxLength": 64 },
-          "maxItems": 16
+          "maxItems": 30
         },
         "streak": {
           "type": "integer"

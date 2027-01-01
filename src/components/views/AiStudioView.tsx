@@ -8,6 +8,7 @@ import {
   FolderOpen,
   Globe,
   History,
+  Link2,
   Loader2,
   Paperclip,
   Plus,
@@ -19,7 +20,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { getAiThinkingPhrases, getMascotDef } from '../../data/mascots';
+import { applyMascotCatchphrase, getAiThinkingPhrases, getMascotDef } from '../../data/mascots';
 import { getLanguageMeta, getTranslations } from '../../i18n/translations';
 import type {
   AiBackgroundJob,
@@ -28,6 +29,8 @@ import type {
   AiFlashcard,
   AiStudioTab,
   AppLanguage,
+  ConceptMapDocument,
+  OutlineDocument,
   QuizQuestion,
   StudyNote,
   SubjectData,
@@ -45,6 +48,8 @@ export interface AiStudioSharedState {
   toolError: string;
   generatedTitle: string;
   generatedText: string;
+  generatedOutline?: OutlineDocument | null;
+  generatedConceptMap?: ConceptMapDocument | null;
   generatedCards: AiFlashcard[];
   pendingQuiz: {
     title: string;
@@ -186,6 +191,8 @@ export function AiStudioView({
     toolError,
     generatedTitle,
     generatedText,
+    generatedOutline,
+    generatedConceptMap,
     generatedCards,
     pendingQuiz,
     researchBusy,
@@ -237,13 +244,23 @@ export function AiStudioView({
       : 'unsupported',
   );
 
+  const [editableOutline, setEditableOutline] = useState<OutlineDocument | null>(null);
+  const [editableMap, setEditableMap] = useState<ConceptMapDocument | null>(null);
+  const [selectedMapNodeId, setSelectedMapNodeId] = useState<string | null>(null);
+  const [connectFromId, setConnectFromId] = useState<string>('');
+  const [connectToId, setConnectToId] = useState<string>('');
+  const [connectLabel, setConnectLabel] = useState<string>('es relaciona amb');
+  const draggingNodeRef = useRef<{ id: string; startX: number; startY: number } | null>(null);
+  const svgMapRef = useRef<SVGSVGElement | null>(null);
+
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const chatFileRef = useRef<HTMLInputElement | null>(null);
 
+  const hasMascot = Boolean(profile.mascotId && profile.mascotId !== 'none');
   const mascotDef = getMascotDef(profile.mascotId);
-  const displayMascotName = profile.mascotName || mascotDef.name;
-  const thinkingPhrases = getAiThinkingPhrases(language, displayMascotName);
+  const displayMascotName = profile.mascotName || mascotDef?.name || 'Sense mascota';
+  const thinkingPhrases = getAiThinkingPhrases(language, profile.mascotId, profile.mascotName);
 
   const messages: AiChatMessage[] =
     activeThread && activeThread.messages.length > 0
@@ -281,6 +298,25 @@ export function AiStudioView({
   useEffect(() => {
     setFlippedMap({});
   }, [generatedTitle, generatedCards.length]);
+
+  useEffect(() => {
+    setEditableOutline(
+      generatedOutline ? JSON.parse(JSON.stringify(generatedOutline)) : null,
+    );
+  }, [generatedOutline]);
+
+  useEffect(() => {
+    if (generatedConceptMap) {
+      const cloned: ConceptMapDocument = JSON.parse(JSON.stringify(generatedConceptMap));
+      setEditableMap(cloned);
+      setSelectedMapNodeId(cloned.nodes[0]?.id || null);
+      setConnectFromId(cloned.nodes[0]?.id || '');
+      setConnectToId(cloned.nodes[1]?.id || cloned.nodes[0]?.id || '');
+    } else {
+      setEditableMap(null);
+      setSelectedMapNodeId(null);
+    }
+  }, [generatedConceptMap]);
 
   const activeSubject = subjects.find((s) => s.id === subjectId) || subjects[0];
   const selectedNotes = notes.filter((n) => selectedNoteIds.includes(n.id));
@@ -462,16 +498,51 @@ export function AiStudioView({
     });
   };
 
+  const serializeOutlineToMarkdown = (doc: OutlineDocument): string => {
+    const lines: string[] = [`# ${doc.rootTitle || doc.title}`];
+    for (const sec of doc.sections) {
+      lines.push(`\n## ${sec.title}`);
+      for (const b of sec.bullets) lines.push(`- ${b}`);
+      for (const sub of sec.children || []) {
+        lines.push(`### ${sub.title}`);
+        for (const sb of sub.bullets) lines.push(`  - ${sb}`);
+      }
+    }
+    return lines.join('\n');
+  };
+
+  const serializeMapToMarkdown = (map: ConceptMapDocument): string => {
+    const nodeNames = new Map(map.nodes.map((n) => [n.id, n.label]));
+    const lines: string[] = [
+      `# ${map.title}`,
+      '\n**Conceptes principals:**',
+      ...map.nodes.map((n) => `- ${n.label}`),
+      '\n**Relacions:**',
+      ...map.edges.map(
+        (e) =>
+          `- **${nodeNames.get(e.from) || e.from}** — *${e.label || 'connecta amb'}* → **${nodeNames.get(e.to) || e.to}**`,
+      ),
+    ];
+    return lines.join('\n');
+  };
+
   const handleSaveGenerated = () => {
-    const content =
-      generatedText ||
-      generatedCards
-        .map((c, i) => `**Targeta ${i + 1}:** ${c.front}\n- Resposta: ${c.back}`)
-        .join('\n\n');
+    const content = editableOutline
+      ? serializeOutlineToMarkdown(editableOutline)
+      : editableMap
+        ? serializeMapToMarkdown(editableMap)
+        : generatedText ||
+          generatedCards
+            .map((c, i) => `**Targeta ${i + 1}:** ${c.front}\n- Resposta: ${c.back}`)
+            .join('\n\n');
     if (!content) return;
     onSaveGeneratedNote({
       id: `note-ai-${Date.now()}`,
-      title: generatedTitle || `Resum de ${activeSubject?.shortName}`,
+      title:
+        editableOutline?.title ||
+        editableMap?.title ||
+        generatedTitle ||
+        `Resum de ${activeSubject?.shortName}`,
       subjectId: activeSubject?.id || 'matematiques',
       topic: selectedNotes[0]?.topic || 'Generat a Estudi IA',
       fileType: 'resum',
@@ -867,7 +938,11 @@ export function AiStudioView({
                           <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                         ) : (
                           <TypingText
-                            content={msg.text}
+                            content={
+                              !msg.isError && msg.id !== 'welcome-ai' && hasMascot
+                                ? applyMascotCatchphrase(msg.text, profile.mascotId, language)
+                                : msg.text
+                            }
                             animate={shouldType}
                             onDone={() =>
                               setFinishedTypingIds((prev) => ({ ...prev, [msg.id]: true }))
@@ -918,37 +993,55 @@ export function AiStudioView({
                 })}
 
                 {currentChatBusy && (
-                  <div className="flex items-end gap-3 piu-enter">
-                    <MascotAvatar
-                      mascotId={profile.mascotId}
-                      variant="writing"
-                      tint={profile.mascotTint}
-                      blendColor={profile.mascotBlendColor}
-                      blendStrength={profile.mascotBlendStrength}
-                      size={52}
-                    />
-                    <div className="rounded-2xl border border-[#55B8A7]/45 bg-[var(--piu-teal-soft)]/75 px-4 py-3 max-w-md">
-                      <div className="flex items-center gap-2">
-                        <span className="text-xs font-bold text-[var(--piu-navy)]">
-                          {thinkingPhrases[thinkingPhraseIdx % thinkingPhrases.length]}
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1.5 mt-1.5">
-                        <span className="w-1.5 h-1.5 rounded-full bg-[#55B8A7] animate-bounce" />
-                        <span
-                          className="w-1.5 h-1.5 rounded-full bg-[#F5C84C] animate-bounce"
-                          style={{ animationDelay: '0.15s' }}
-                        />
-                        <span
-                          className="w-1.5 h-1.5 rounded-full bg-[#26364A] dark:bg-white animate-bounce"
-                          style={{ animationDelay: '0.3s' }}
-                        />
-                        <span className="text-[11px] text-[var(--piu-text-muted)] ms-1">
-                          Pots sortir i t&apos;avisarem quan acabi
-                        </span>
+                  hasMascot ? (
+                    <div className="flex items-end gap-3 piu-enter">
+                      <MascotAvatar
+                        mascotId={profile.mascotId}
+                        variant="writing"
+                        tint={profile.mascotTint}
+                        blendColor={profile.mascotBlendColor}
+                        blendStrength={profile.mascotBlendStrength}
+                        size={52}
+                      />
+                      <div className="rounded-2xl border border-[#55B8A7]/45 bg-[var(--piu-teal-soft)]/75 px-4 py-3 max-w-md">
+                        <div className="flex items-center gap-2">
+                          <span className="text-xs font-bold text-[var(--piu-navy)]">
+                            {thinkingPhrases[thinkingPhraseIdx % thinkingPhrases.length]}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1.5 mt-1.5">
+                          <span className="w-1.5 h-1.5 rounded-full bg-[#55B8A7] animate-bounce" />
+                          <span
+                            className="w-1.5 h-1.5 rounded-full bg-[#F5C84C] animate-bounce"
+                            style={{ animationDelay: '0.15s' }}
+                          />
+                          <span
+                            className="w-1.5 h-1.5 rounded-full bg-[#26364A] dark:bg-white animate-bounce"
+                            style={{ animationDelay: '0.3s' }}
+                          />
+                          <span className="text-[11px] text-[var(--piu-text-muted)] ms-1">
+                            Pots sortir i t&apos;avisarem quan acabi
+                          </span>
+                        </div>
                       </div>
                     </div>
-                  </div>
+                  ) : (
+                    <div className="flex items-end gap-2.5 piu-enter">
+                      <div className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-4 py-3">
+                        <div className="flex items-center gap-1.5">
+                          <span className="w-2 h-2 rounded-full bg-[var(--piu-text-muted)] animate-bounce" />
+                          <span
+                            className="w-2 h-2 rounded-full bg-[var(--piu-text-muted)] animate-bounce"
+                            style={{ animationDelay: '0.15s' }}
+                          />
+                          <span
+                            className="w-2 h-2 rounded-full bg-[var(--piu-text-muted)] animate-bounce"
+                            style={{ animationDelay: '0.3s' }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )
                 )}
                 <div ref={chatEndRef} />
               </div>
@@ -1103,10 +1196,12 @@ export function AiStudioView({
                 </div>
               )}
 
-              {(generatedText || generatedCards.length > 0) && (
+              {(generatedText || generatedCards.length > 0 || editableOutline || editableMap) && (
                 <div className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-5 sm:p-6 space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3">
-                    <h2 className="text-lg font-bold text-[var(--piu-navy)]">{generatedTitle}</h2>
+                    <h2 className="text-lg font-bold text-[var(--piu-navy)]">
+                      {editableOutline?.title || editableMap?.title || generatedTitle}
+                    </h2>
                     <button
                       type="button"
                       onClick={handleSaveGenerated}
@@ -1117,7 +1212,575 @@ export function AiStudioView({
                     </button>
                   </div>
 
-                  {generatedText && (
+                  {/* Interactive Hierarchical Outline Editor */}
+                  {editableOutline && (
+                    <div className="space-y-4 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <input
+                          type="text"
+                          value={editableOutline.rootTitle}
+                          onChange={(e) =>
+                            setEditableOutline((prev) =>
+                              prev ? { ...prev, rootTitle: e.target.value } : prev,
+                            )
+                          }
+                          aria-label="Títol central de l'esquema"
+                          className="flex-1 min-w-[200px] rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] px-3 py-2 text-sm font-extrabold text-[var(--piu-navy)]"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditableOutline((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    sections: [
+                                      ...prev.sections,
+                                      {
+                                        id: `sec-${Date.now()}`,
+                                        title: 'Nova secció',
+                                        bullets: ['Punt clau'],
+                                        children: [],
+                                      },
+                                    ],
+                                  }
+                                : prev,
+                            )
+                          }
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#55B8A7] text-white text-xs font-bold px-3 py-2 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Afegeix secció
+                        </button>
+                      </div>
+
+                      <div className="space-y-3">
+                        {editableOutline.sections.map((sec, sIdx) => (
+                          <div
+                            key={sec.id}
+                            className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-3.5 space-y-2.5"
+                          >
+                            <div className="flex items-center gap-2">
+                              <span className="w-2.5 h-2.5 rounded-full bg-[#F5C84C] shrink-0" />
+                              <input
+                                type="text"
+                                value={sec.title}
+                                onChange={(e) =>
+                                  setEditableOutline((prev) => {
+                                    if (!prev) return prev;
+                                    const next = [...prev.sections];
+                                    next[sIdx] = { ...sec, title: e.target.value };
+                                    return { ...prev, sections: next };
+                                  })
+                                }
+                                className="flex-1 rounded-lg border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-2.5 py-1.5 text-sm font-bold text-[var(--piu-navy)]"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditableOutline((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          sections: prev.sections.filter((_, idx) => idx !== sIdx),
+                                        }
+                                      : prev,
+                                  )
+                                }
+                                aria-label="Elimina secció"
+                                className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 rounded-lg cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            <div className="pl-4 border-l-2 border-[#55B8A7]/40 space-y-1.5">
+                              {sec.bullets.map((b, bIdx) => (
+                                <div key={bIdx} className="flex items-center gap-1.5">
+                                  <span className="text-xs text-[#55B8A7]">•</span>
+                                  <input
+                                    type="text"
+                                    value={b}
+                                    onChange={(e) =>
+                                      setEditableOutline((prev) => {
+                                        if (!prev) return prev;
+                                        const nextSecs = [...prev.sections];
+                                        const nextBullets = [...sec.bullets];
+                                        nextBullets[bIdx] = e.target.value;
+                                        nextSecs[sIdx] = { ...sec, bullets: nextBullets };
+                                        return { ...prev, sections: nextSecs };
+                                      })
+                                    }
+                                    className="flex-1 rounded-md border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-2.5 py-1 text-xs"
+                                  />
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setEditableOutline((prev) => {
+                                        if (!prev) return prev;
+                                        const nextSecs = [...prev.sections];
+                                        nextSecs[sIdx] = {
+                                          ...sec,
+                                          bullets: sec.bullets.filter((_, idx) => idx !== bIdx),
+                                        };
+                                        return { ...prev, sections: nextSecs };
+                                      })
+                                    }
+                                    className="p-1 text-[var(--piu-text-muted)] hover:text-red-500 cursor-pointer"
+                                  >
+                                    <X className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              ))}
+                              <div className="flex flex-wrap gap-2 pt-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditableOutline((prev) => {
+                                      if (!prev) return prev;
+                                      const nextSecs = [...prev.sections];
+                                      nextSecs[sIdx] = {
+                                        ...sec,
+                                        bullets: [...sec.bullets, 'Nou punt clau'],
+                                      };
+                                      return { ...prev, sections: nextSecs };
+                                    })
+                                  }
+                                  className="text-[11px] font-semibold text-[#55B8A7] hover:underline cursor-pointer"
+                                >
+                                  + Afegir punt
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditableOutline((prev) => {
+                                      if (!prev) return prev;
+                                      const nextSecs = [...prev.sections];
+                                      nextSecs[sIdx] = {
+                                        ...sec,
+                                        children: [
+                                          ...(sec.children || []),
+                                          {
+                                            id: `sub-${Date.now()}`,
+                                            title: 'Subapartat',
+                                            bullets: ['Detall'],
+                                          },
+                                        ],
+                                      };
+                                      return { ...prev, sections: nextSecs };
+                                    })
+                                  }
+                                  className="text-[11px] font-semibold text-[#D97706] hover:underline cursor-pointer"
+                                >
+                                  + Afegir subapartat
+                                </button>
+                              </div>
+
+                              {(sec.children || []).map((sub, subIdx) => (
+                                <div
+                                  key={sub.id}
+                                  className="mt-2 rounded-lg border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-2.5 space-y-1.5"
+                                >
+                                  <div className="flex items-center gap-1.5">
+                                    <input
+                                      type="text"
+                                      value={sub.title}
+                                      onChange={(e) =>
+                                        setEditableOutline((prev) => {
+                                          if (!prev) return prev;
+                                          const nextSecs = [...prev.sections];
+                                          const nextSubs = [...(sec.children || [])];
+                                          nextSubs[subIdx] = { ...sub, title: e.target.value };
+                                          nextSecs[sIdx] = { ...sec, children: nextSubs };
+                                          return { ...prev, sections: nextSecs };
+                                        })
+                                      }
+                                      className="flex-1 rounded-md border border-[var(--piu-border)] bg-[var(--piu-surface)] px-2 py-1 text-xs font-bold text-[var(--piu-navy)]"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditableOutline((prev) => {
+                                          if (!prev) return prev;
+                                          const nextSecs = [...prev.sections];
+                                          nextSecs[sIdx] = {
+                                            ...sec,
+                                            children: (sec.children || []).filter(
+                                              (_, idx) => idx !== subIdx,
+                                            ),
+                                          };
+                                          return { ...prev, sections: nextSecs };
+                                        })
+                                      }
+                                      className="p-1 text-red-500 cursor-pointer"
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                  {sub.bullets.map((sb, sbIdx) => (
+                                    <div key={sbIdx} className="flex items-center gap-1.5 pl-2">
+                                      <span className="text-[10px] text-[var(--piu-text-muted)]">–</span>
+                                      <input
+                                        type="text"
+                                        value={sb}
+                                        onChange={(e) =>
+                                          setEditableOutline((prev) => {
+                                            if (!prev) return prev;
+                                            const nextSecs = [...prev.sections];
+                                            const nextSubs = [...(sec.children || [])];
+                                            const nextSb = [...sub.bullets];
+                                            nextSb[sbIdx] = e.target.value;
+                                            nextSubs[subIdx] = { ...sub, bullets: nextSb };
+                                            nextSecs[sIdx] = { ...sec, children: nextSubs };
+                                            return { ...prev, sections: nextSecs };
+                                          })
+                                        }
+                                        className="flex-1 rounded-md border border-[var(--piu-border)] bg-[var(--piu-surface)] px-2 py-1 text-[11px]"
+                                      />
+                                    </div>
+                                  ))}
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Interactive SVG Concept Map Editor */}
+                  {editableMap && (
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                        <span className="text-[var(--piu-text-muted)]">
+                          Arrossega els conceptes per organitzar-los o fes clic per editar-los.
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const newId = `node-${Date.now()}`;
+                            const newNode = {
+                              id: newId,
+                              label: 'Nou concepte',
+                              x: 160 + (editableMap.nodes.length % 4) * 140,
+                              y: 90 + Math.floor(editableMap.nodes.length / 4) * 110,
+                              color: '#55B8A7',
+                            };
+                            setEditableMap((prev) =>
+                              prev ? { ...prev, nodes: [...prev.nodes, newNode] } : prev,
+                            );
+                            setSelectedMapNodeId(newId);
+                          }}
+                          className="inline-flex items-center gap-1 rounded-lg bg-[#55B8A7] text-white font-bold px-3 py-1.5 cursor-pointer"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                          Afegeix node
+                        </button>
+                      </div>
+
+                      <div className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] overflow-hidden">
+                        <svg
+                          ref={svgMapRef}
+                          viewBox="0 0 760 440"
+                          className="w-full h-[360px] sm:h-[420px] select-none touch-none"
+                          onPointerMove={(e) => {
+                            const drag = draggingNodeRef.current;
+                            const svg = svgMapRef.current;
+                            if (!drag || !svg) return;
+                            const rect = svg.getBoundingClientRect();
+                            const x = Math.max(70, Math.min(690, ((e.clientX - rect.left) / rect.width) * 760));
+                            const y = Math.max(36, Math.min(404, ((e.clientY - rect.top) / rect.height) * 440));
+                            setEditableMap((prev) =>
+                              prev
+                                ? {
+                                    ...prev,
+                                    nodes: prev.nodes.map((n) =>
+                                      n.id === drag.id ? { ...n, x: Math.round(x), y: Math.round(y) } : n,
+                                    ),
+                                  }
+                                : prev,
+                            );
+                          }}
+                          onPointerUp={() => {
+                            draggingNodeRef.current = null;
+                          }}
+                          onPointerLeave={() => {
+                            draggingNodeRef.current = null;
+                          }}
+                        >
+                          <defs>
+                            <marker
+                              id="piu-arrow"
+                              viewBox="0 0 10 10"
+                              refX="9"
+                              refY="5"
+                              markerWidth="6"
+                              markerHeight="6"
+                              orient="auto-start-reverse"
+                            >
+                              <path d="M 0 1 L 10 5 L 0 9 z" fill="#55B8A7" />
+                            </marker>
+                          </defs>
+
+                          {editableMap.edges.map((edge) => {
+                            const fromNode = editableMap.nodes.find((n) => n.id === edge.from);
+                            const toNode = editableMap.nodes.find((n) => n.id === edge.to);
+                            if (!fromNode || !toNode) return null;
+                            const midX = (fromNode.x + toNode.x) / 2;
+                            const midY = (fromNode.y + toNode.y) / 2;
+                            return (
+                              <g key={edge.id}>
+                                <line
+                                  x1={fromNode.x}
+                                  y1={fromNode.y}
+                                  x2={toNode.x}
+                                  y2={toNode.y}
+                                  stroke="#55B8A7"
+                                  strokeWidth="2"
+                                  strokeOpacity="0.7"
+                                  markerEnd="url(#piu-arrow)"
+                                />
+                                {edge.label && (
+                                  <g>
+                                    <rect
+                                      x={midX - Math.min(75, edge.label.length * 3.4 + 8)}
+                                      y={midY - 10}
+                                      width={Math.min(150, edge.label.length * 6.8 + 16)}
+                                      height={20}
+                                      rx="6"
+                                      fill="var(--piu-surface)"
+                                      stroke="var(--piu-border)"
+                                    />
+                                    <text
+                                      x={midX}
+                                      y={midY + 3.5}
+                                      textAnchor="middle"
+                                      fontSize="10"
+                                      fontWeight="600"
+                                      fill="var(--piu-text-muted)"
+                                    >
+                                      {edge.label.slice(0, 22)}
+                                    </text>
+                                  </g>
+                                )}
+                              </g>
+                            );
+                          })}
+
+                          {editableMap.nodes.map((node) => {
+                            const isSelected = selectedMapNodeId === node.id;
+                            const width = Math.max(118, Math.min(180, node.label.length * 7.2 + 28));
+                            return (
+                              <g
+                                key={node.id}
+                                transform={`translate(${node.x}, ${node.y})`}
+                                className="cursor-grab active:cursor-grabbing"
+                                onPointerDown={(e) => {
+                                  e.stopPropagation();
+                                  setSelectedMapNodeId(node.id);
+                                  draggingNodeRef.current = { id: node.id, startX: node.x, startY: node.y };
+                                }}
+                              >
+                                <rect
+                                  x={-width / 2}
+                                  y={-22}
+                                  width={width}
+                                  height={44}
+                                  rx="12"
+                                  fill="var(--piu-surface)"
+                                  stroke={isSelected ? '#F5C84C' : node.color || '#55B8A7'}
+                                  strokeWidth={isSelected ? '3' : '2'}
+                                />
+                                <text
+                                  x="0"
+                                  y="4"
+                                  textAnchor="middle"
+                                  fontSize="12"
+                                  fontWeight="700"
+                                  fill="var(--piu-navy)"
+                                >
+                                  {node.label.slice(0, 24)}
+                                </text>
+                              </g>
+                            );
+                          })}
+                        </svg>
+                      </div>
+
+                      {/* Node & Edge Inspector */}
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+                        {(() => {
+                          const sel = editableMap.nodes.find((n) => n.id === selectedMapNodeId);
+                          if (!sel) return null;
+                          return (
+                            <div className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-3 space-y-2">
+                              <div className="flex items-center justify-between">
+                                <span className="font-bold text-[var(--piu-navy)]">Edita node</span>
+                                {editableMap.nodes.length > 1 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setEditableMap((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              nodes: prev.nodes.filter((n) => n.id !== sel.id),
+                                              edges: prev.edges.filter(
+                                                (ed) => ed.from !== sel.id && ed.to !== sel.id,
+                                              ),
+                                            }
+                                          : prev,
+                                      );
+                                      setSelectedMapNodeId(null);
+                                    }}
+                                    className="text-red-500 font-semibold hover:underline cursor-pointer"
+                                  >
+                                    Elimina node
+                                  </button>
+                                )}
+                              </div>
+                              <input
+                                type="text"
+                                value={sel.label}
+                                onChange={(e) =>
+                                  setEditableMap((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          nodes: prev.nodes.map((n) =>
+                                            n.id === sel.id ? { ...n, label: e.target.value } : n,
+                                          ),
+                                        }
+                                      : prev,
+                                  )
+                                }
+                                className="w-full rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] px-2.5 py-1.5 text-xs font-semibold"
+                              />
+                              <div className="flex items-center gap-1.5">
+                                {['#55B8A7', '#F5C84C', '#2563EB', '#EC4899', '#16A34A'].map((col) => (
+                                  <button
+                                    key={col}
+                                    type="button"
+                                    onClick={() =>
+                                      setEditableMap((prev) =>
+                                        prev
+                                          ? {
+                                              ...prev,
+                                              nodes: prev.nodes.map((n) =>
+                                                n.id === sel.id ? { ...n, color: col } : n,
+                                              ),
+                                            }
+                                          : prev,
+                                      )
+                                    }
+                                    className={`w-5 h-5 rounded-full border cursor-pointer ${
+                                      sel.color === col ? 'ring-2 ring-[var(--piu-navy)]' : ''
+                                    }`}
+                                    style={{ backgroundColor: col }}
+                                  />
+                                ))}
+                              </div>
+                            </div>
+                          );
+                        })()}
+
+                        <div className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-3 space-y-2">
+                          <p className="font-bold text-[var(--piu-navy)] flex items-center gap-1.5">
+                            <Link2 className="w-3.5 h-3.5 text-[#55B8A7]" />
+                            Connecta dos nodes
+                          </p>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            <select
+                              value={connectFromId}
+                              onChange={(e) => setConnectFromId(e.target.value)}
+                              className="rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] px-2 py-1 text-[11px]"
+                            >
+                              {editableMap.nodes.map((n) => (
+                                <option key={n.id} value={n.id}>
+                                  {n.label}
+                                </option>
+                              ))}
+                            </select>
+                            <select
+                              value={connectToId}
+                              onChange={(e) => setConnectToId(e.target.value)}
+                              className="rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] px-2 py-1 text-[11px]"
+                            >
+                              {editableMap.nodes.map((n) => (
+                                <option key={n.id} value={n.id}>
+                                  {n.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex gap-1.5">
+                            <input
+                              type="text"
+                              value={connectLabel}
+                              onChange={(e) => setConnectLabel(e.target.value)}
+                              placeholder="Etiqueta de relació"
+                              className="flex-1 rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] px-2 py-1 text-[11px]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (!connectFromId || !connectToId || connectFromId === connectToId) return;
+                                setEditableMap((prev) =>
+                                  prev
+                                    ? {
+                                        ...prev,
+                                        edges: [
+                                          ...prev.edges,
+                                          {
+                                            id: `edge-${Date.now()}`,
+                                            from: connectFromId,
+                                            to: connectToId,
+                                            label: connectLabel.trim() || 'connecta amb',
+                                          },
+                                        ],
+                                      }
+                                    : prev,
+                                );
+                              }}
+                              className="rounded-lg bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold px-2.5 py-1 text-[11px] cursor-pointer"
+                            >
+                              Connectar
+                            </button>
+                          </div>
+                          {editableMap.edges.length > 0 && (
+                            <div className="flex flex-wrap gap-1 pt-1 max-h-16 overflow-y-auto">
+                              {editableMap.edges.map((ed) => {
+                                const fn = editableMap.nodes.find((n) => n.id === ed.from)?.label || '';
+                                const tn = editableMap.nodes.find((n) => n.id === ed.to)?.label || '';
+                                return (
+                                  <button
+                                    key={ed.id}
+                                    type="button"
+                                    onClick={() =>
+                                      setEditableMap((prev) =>
+                                        prev
+                                          ? { ...prev, edges: prev.edges.filter((x) => x.id !== ed.id) }
+                                          : prev,
+                                      )
+                                    }
+                                    title="Clica per eliminar aquesta connexió"
+                                    className="inline-flex items-center gap-1 rounded-md border border-[var(--piu-border)] bg-[var(--piu-surface)] px-1.5 py-0.5 text-[10px] hover:border-red-400 cursor-pointer"
+                                  >
+                                    <span className="truncate max-w-[140px]">
+                                      {fn} → {tn}
+                                    </span>
+                                    <X className="w-2.5 h-2.5 text-red-500" />
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {!editableOutline && !editableMap && generatedText && (
                     <div className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-4 sm:p-5">
                       <RichText content={generatedText} />
                     </div>

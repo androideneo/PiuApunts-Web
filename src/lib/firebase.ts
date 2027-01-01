@@ -29,6 +29,7 @@ import {
   deleteDoc,
   onSnapshot,
 } from 'firebase/firestore';
+import { resolveActiveAndroidApkUrl } from '../data/seedData';
 import type {
   AiChatMessage,
   AiChatThread,
@@ -178,10 +179,47 @@ export async function signInWithEmail(email: string, password: string) {
   return signInWithEmailAndPassword(auth, email.trim(), password);
 }
 
-export async function registerWithEmail(email: string, password: string) {
+export async function registerWithEmail(email: string, password: string, sendLinkFallback = false) {
   const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-  await sendEmailVerification(cred.user).catch(() => {});
+  if (sendLinkFallback) {
+    await sendEmailVerification(cred.user).catch(() => {});
+  }
   return cred;
+}
+
+export async function signInOrProvisionSaviAccount(
+  email: string,
+  password: string,
+): Promise<{ user: User | null; offlineFallback: boolean }> {
+  const cleanEmail = email.trim().toLowerCase();
+  try {
+    const cred = await signInWithEmailAndPassword(auth, cleanEmail, password);
+    return { user: cred.user, offlineFallback: false };
+  } catch (err) {
+    const code =
+      typeof err === 'object' && err !== null && 'code' in err
+        ? String((err as { code?: unknown }).code || '')
+        : '';
+    if (code === 'auth/user-not-found' || code === 'auth/invalid-credential') {
+      try {
+        const created = await createUserWithEmailAndPassword(auth, cleanEmail, password);
+        return { user: created.user, offlineFallback: false };
+      } catch (createErr) {
+        const createCode =
+          typeof createErr === 'object' && createErr !== null && 'code' in createErr
+            ? String((createErr as { code?: unknown }).code || '')
+            : '';
+        if (createCode === 'auth/operation-not-allowed' || createCode === 'auth/email-already-in-use') {
+          return { user: null, offlineFallback: true };
+        }
+        throw createErr;
+      }
+    }
+    if (code === 'auth/operation-not-allowed') {
+      return { user: null, offlineFallback: true };
+    }
+    throw err;
+  }
 }
 
 export async function sendFirebasePasswordReset(email: string): Promise<void> {
@@ -276,9 +314,13 @@ function readFirstNumber(data: Record<string, unknown>, keys: string[]): number 
   return undefined;
 }
 
-const VALID_LANGUAGES = new Set<AppLanguage>(['ca', 'va', 'es', 'gl', 'eu', 'oc', 'en', 'pt', 'ar']);
+const VALID_LANGUAGES = new Set<AppLanguage>([
+  'ca', 'va', 'es', 'gl', 'eu', 'oc', 'en', 'pt', 'fr', 'it', 'de', 'zh', 'ar',
+]);
 const VALID_TINTS = new Set<MascotTint>(['groc', 'blanc', 'blau', 'rosa', 'menta']);
-const VALID_MASCOT_IDS = new Set<MascotId>(['piu', 'gatia', 'borradog', 'plumagrafica', 'wakapaint']);
+const VALID_MASCOT_IDS = new Set<MascotId>([
+  'none', 'piu', 'gatia', 'borradog', 'plumagrafica', 'wakapaint',
+]);
 const VALID_ACCESSORIES = new Set<MascotAccessory>(['cap', 'ulleres', 'corbata', 'gorra', 'brillantor']);
 const VALID_PLANS = new Set<PlanId>(['closca', 'pollet', 'gall', 'familiar', 'centres']);
 
@@ -321,9 +363,23 @@ function mapRawProfileDoc(data: Record<string, unknown>): Partial<UserProfile> {
     out.language = rawLang as AppLanguage;
   }
   if (Array.isArray(data.subjects)) {
-    out.subjects = data.subjects.map(String).slice(0, 16);
+    out.subjects = data.subjects.map(String).slice(0, 30);
+  }
+  if (Array.isArray(data.hiddenSubjectIds)) {
+    out.hiddenSubjectIds = data.hiddenSubjectIds.map(String).slice(0, 30);
+  }
+  if (Array.isArray(data.customSubjects)) {
+    out.customSubjects = data.customSubjects as UserProfile['customSubjects'];
+  }
+  if (data.customTopicsMap && typeof data.customTopicsMap === 'object') {
+    out.customTopicsMap = data.customTopicsMap as UserProfile['customTopicsMap'];
   }
   if (streak !== undefined) out.streak = Math.max(0, Math.floor(streak));
+  const studyMin = readFirstNumber(data, ['dailyStudyMinutes']);
+  if (studyMin !== undefined) out.dailyStudyMinutes = Math.max(5, Math.min(240, Math.floor(studyMin)));
+  if (Array.isArray(data.completedStreakDates)) {
+    out.completedStreakDates = data.completedStreakDates.map(String).slice(0, 400);
+  }
   if (points !== undefined) out.points = Math.max(0, Math.floor(points));
   if (rawPlan && VALID_PLANS.has(rawPlan as PlanId)) {
     out.planId = rawPlan as PlanId;
@@ -340,11 +396,13 @@ function mapRawProfileDoc(data: Record<string, unknown>): Partial<UserProfile> {
   if (rawBlendStrength !== undefined) {
     out.mascotBlendStrength = Math.max(0, Math.min(100, Math.round(rawBlendStrength)));
   }
+  if (Array.isArray(data.purchasedBlendColors)) {
+    out.purchasedBlendColors = data.purchasedBlendColors.map(String);
+  }
   if (Array.isArray(data.unlockedMascots)) {
-    const validList = data.unlockedMascots
+    out.unlockedMascots = data.unlockedMascots
       .map(String)
-      .filter((id): id is MascotId => VALID_MASCOT_IDS.has(id as MascotId));
-    if (validList.length > 0) out.unlockedMascots = validList;
+      .filter((id): id is MascotId => VALID_MASCOT_IDS.has(id as MascotId) && id !== 'none');
   }
   const spendable = readFirstNumber(data, ['spendablePoints']);
   if (spendable !== undefined) out.spendablePoints = Math.max(0, Math.floor(spendable));
@@ -352,6 +410,7 @@ function mapRawProfileDoc(data: Record<string, unknown>): Partial<UserProfile> {
   if (freezes !== undefined) out.streakFreezes = Math.max(0, Math.min(3, Math.floor(freezes)));
   const lastClaim = readFirstString(data, ['lastDailyClaimDate']);
   if (lastClaim) out.lastDailyClaimDate = lastClaim;
+  if (typeof data.emailCodeVerified === 'boolean') out.emailCodeVerified = data.emailCodeVerified;
   return out;
 }
 
@@ -364,16 +423,22 @@ export async function syncProfileToCloud(uid: string, profile: UserProfile): Pro
     : 'cap';
   const safePlan: PlanId = VALID_PLANS.has(profile.planId) ? profile.planId : 'closca';
   const safeSubjects = Array.isArray(profile.subjects)
-    ? profile.subjects.map((s) => String(s).slice(0, 64)).slice(0, 16)
+    ? profile.subjects.map((s) => String(s).slice(0, 64)).slice(0, 30)
     : [];
   const safeName = (profile.fullName || '').slice(0, 120) || 'Estudiant';
   const safeSchool = (profile.school || '').slice(0, 160) || 'Institut Salvador Vilaseca';
   const safeLocation = (profile.schoolLocation || '').slice(0, 220);
   const safeCourse = (profile.course || '').slice(0, 60) || "4t d'ESO";
   const safeStage = (profile.stage || '').slice(0, 60) || 'ESO';
-  const safeMascotName = (profile.mascotName || '').slice(0, 60) || 'Piu';
+  const safeMascotId: MascotId =
+    profile.mascotId && VALID_MASCOT_IDS.has(profile.mascotId) ? profile.mascotId : 'none';
+  const safeMascotName = (profile.mascotName || '').slice(0, 60) || 'Sense mascota';
   const safeStreak = Math.max(0, Math.min(10000, Math.floor(profile.streak || 0)));
   const safePoints = Math.max(0, Math.min(10000000, Math.floor(profile.points || 0)));
+  const safeBlendColor =
+    profile.mascotBlendColor && /^#[0-9a-fA-F]{6}$/.test(profile.mascotBlendColor)
+      ? profile.mascotBlendColor.toUpperCase()
+      : '#FFFFFF';
 
   const userPath = `users/${uid}`;
   try {
@@ -393,24 +458,35 @@ export async function syncProfileToCloud(uid: string, profile: UserProfile): Pro
         comarca: (profile.comarca || '').slice(0, 80),
         municipality: (profile.municipality || '').slice(0, 100),
         schoolLocation: safeLocation,
-        mascotId: profile.mascotId && VALID_MASCOT_IDS.has(profile.mascotId) ? profile.mascotId : 'piu',
+        mascotId: safeMascotId,
         mascotName: safeMascotName,
         mascotTint: safeTint,
-        mascotBlendColor:
-          profile.mascotBlendColor && /^#[0-9a-fA-F]{6}$/.test(profile.mascotBlendColor)
-            ? profile.mascotBlendColor.toUpperCase()
-            : '#FFFFFF',
+        mascotBlendColor: safeBlendColor,
         mascotBlendStrength:
           typeof profile.mascotBlendStrength === 'number'
             ? Math.max(0, Math.min(100, Math.round(profile.mascotBlendStrength)))
             : 85,
+        purchasedBlendColors: Array.isArray(profile.purchasedBlendColors)
+          ? profile.purchasedBlendColors.slice(0, 40)
+          : ['#FFFFFF'],
         unlockedMascots: Array.isArray(profile.unlockedMascots)
-          ? profile.unlockedMascots.filter((id) => VALID_MASCOT_IDS.has(id))
-          : ['piu'],
+          ? profile.unlockedMascots.filter((id) => VALID_MASCOT_IDS.has(id) && id !== 'none')
+          : [],
         mascotAccessory: safeAccessory,
         language: safeLang,
         subjects: safeSubjects,
+        hiddenSubjectIds: Array.isArray(profile.hiddenSubjectIds)
+          ? profile.hiddenSubjectIds.slice(0, 30)
+          : [],
+        customSubjects: Array.isArray(profile.customSubjects)
+          ? profile.customSubjects.slice(0, 16)
+          : [],
+        customTopicsMap: profile.customTopicsMap || {},
         streak: safeStreak,
+        dailyStudyMinutes: Math.max(5, Math.min(240, Math.floor(profile.dailyStudyMinutes || 25))),
+        completedStreakDates: Array.isArray(profile.completedStreakDates)
+          ? profile.completedStreakDates.slice(-365)
+          : [],
         streakFreezes: Math.max(0, Math.min(3, Math.floor(profile.streakFreezes || 0))),
         points: safePoints,
         spendablePoints: Math.max(
@@ -418,6 +494,7 @@ export async function syncProfileToCloud(uid: string, profile: UserProfile): Pro
           Math.min(10000000, Math.floor(profile.spendablePoints ?? safePoints)),
         ),
         lastDailyClaimDate: profile.lastDailyClaimDate || '',
+        emailCodeVerified: Boolean(profile.emailCodeVerified),
         xp: safePoints,
         planId: safePlan,
         updatedAt: serverTimestamp(),
@@ -442,13 +519,10 @@ export async function syncProfileToCloud(uid: string, profile: UserProfile): Pro
         schoolLocation: safeLocation,
         course: safeCourse,
         stage: safeStage,
-        mascotId: profile.mascotId && VALID_MASCOT_IDS.has(profile.mascotId) ? profile.mascotId : 'piu',
+        mascotId: safeMascotId,
         mascotName: safeMascotName,
         mascotTint: safeTint,
-        mascotBlendColor:
-          profile.mascotBlendColor && /^#[0-9a-fA-F]{6}$/.test(profile.mascotBlendColor)
-            ? profile.mascotBlendColor.toUpperCase()
-            : '#FFFFFF',
+        mascotBlendColor: safeBlendColor,
         mascotAccessory: safeAccessory,
         streak: safeStreak,
         points: safePoints,
@@ -877,7 +951,7 @@ export async function fetchRemoteAndroidApkUrl(): Promise<string | null> {
     if (!snap.exists()) return null;
     const url = snap.data()?.downloadUrl;
     if (typeof url === 'string' && /^https?:\/\/.+/.test(url.trim())) {
-      return url.trim();
+      return resolveActiveAndroidApkUrl(url);
     }
     return null;
   } catch {
@@ -963,7 +1037,7 @@ export async function loadSharedChallengeFromCloud(
       creatorEmail: String(d.creatorEmail || ''),
       creatorMascotId: (VALID_MASCOT_IDS.has(String(d.creatorMascotId) as MascotId)
         ? d.creatorMascotId
-        : 'piu') as MascotId,
+        : 'none') as MascotId,
       creatorBlendColor: String(d.creatorBlendColor || '#FFFFFF'),
       creatorScore: typeof d.creatorScore === 'number' ? d.creatorScore : null,
       creatorTimeSec: typeof d.creatorTimeSec === 'number' ? d.creatorTimeSec : null,
@@ -975,6 +1049,10 @@ export async function loadSharedChallengeFromCloud(
       opponentBlendColor: d.opponentBlendColor ? String(d.opponentBlendColor) : undefined,
       opponentScore: typeof d.opponentScore === 'number' ? d.opponentScore : null,
       opponentTimeSec: typeof d.opponentTimeSec === 'number' ? d.opponentTimeSec : null,
+      participants: Array.isArray(d.participants)
+        ? (d.participants as ShareableChallenge['participants'])
+        : undefined,
+      settled: Boolean(d.settled),
       questions: d.questions as ShareableChallenge['questions'],
       createdAt: toIsoString(d.createdAt || d.updatedAt),
       status: d.status === 'completed' ? 'completed' : 'open',
@@ -986,7 +1064,7 @@ export async function loadSharedChallengeFromCloud(
   }
 }
 
-// --- Email-based Direct Messaging (WhatsApp-style via publicProfiles + chats/{chatId}) ---
+// --- Email-based Direct Messaging & Public Ranking (publicProfiles + chats/{chatId}) ---
 export interface FoundPublicProfile {
   uid: string;
   email: string;
@@ -1016,7 +1094,7 @@ export async function findPublicProfileByEmail(
       displayName: readFirstString(d, ['displayName', 'fullName', 'name']) || email.split('@')[0],
       school: readFirstString(d, ['school']) || 'PiuApunts',
       course: readFirstString(d, ['course']) || '',
-      mascotId: (VALID_MASCOT_IDS.has(String(d.mascotId) as MascotId) ? d.mascotId : 'piu') as MascotId,
+      mascotId: (VALID_MASCOT_IDS.has(String(d.mascotId) as MascotId) ? d.mascotId : 'none') as MascotId,
       mascotBlendColor: String(d.mascotBlendColor || '#FFFFFF'),
       streak: readFirstNumber(d, ['streak']) || 0,
       points: readFirstNumber(d, ['points', 'xp']) || 0,
@@ -1024,6 +1102,46 @@ export async function findPublicProfileByEmail(
   } catch (error) {
     logOptionalSyncWarning(OperationType.LIST, path, error);
     return null;
+  }
+}
+
+export function subscribePublicRanking(
+  onList: (entries: FoundPublicProfile[]) => void,
+): () => void {
+  try {
+    const q = query(collection(db, 'publicProfiles'), limit(80));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const mapped: FoundPublicProfile[] = snap.docs.map((docSnap) => {
+          const d = docSnap.data() as Record<string, unknown>;
+          const email = readFirstString(d, ['email']) || '';
+          return {
+            uid: docSnap.id,
+            email: email.toLowerCase(),
+            displayName:
+              readFirstString(d, ['displayName', 'fullName', 'name']) ||
+              email.split('@')[0] ||
+              'Estudiant',
+            school: readFirstString(d, ['school']) || 'PiuApunts',
+            course: readFirstString(d, ['course']) || '',
+            mascotId: (VALID_MASCOT_IDS.has(String(d.mascotId) as MascotId)
+              ? d.mascotId
+              : 'none') as MascotId,
+            mascotBlendColor: String(d.mascotBlendColor || '#FFFFFF'),
+            streak: readFirstNumber(d, ['streak']) || 0,
+            points: readFirstNumber(d, ['points', 'xp']) || 0,
+          };
+        });
+        mapped.sort((a, b) => b.points - a.points || b.streak - a.streak);
+        onList(mapped);
+      },
+      (err) => {
+        logOptionalSyncWarning(OperationType.LIST, 'publicProfiles', err);
+      },
+    );
+  } catch {
+    return () => {};
   }
 }
 

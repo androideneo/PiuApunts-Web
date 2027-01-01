@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   CheckCheck,
+  Clock,
   Loader2,
   Mail,
   MessageSquarePlus,
@@ -12,8 +13,9 @@ import {
   Swords,
   X,
 } from 'lucide-react';
+import { getOfficeHoursForSubject, isWithinOfficeHours } from '../../data/esoSubjects';
 import { findPublicProfileByEmail, subscribeDirectChatMessages } from '../../lib/firebase';
-import type { ChatAttachment, ChatMessage, ConversationThread } from '../../types/piu';
+import type { ChatAttachment, ChatMessage, ConversationThread, SubjectData } from '../../types/piu';
 import { validateEmailFormat } from '../../utils/academicLogic';
 import { makeEmailChatId } from '../../utils/gamification';
 import { MascotAvatar } from '../MascotAvatar';
@@ -22,14 +24,23 @@ import { RichText } from '../RichText';
 interface CommunicationViewProps {
   myEmail: string;
   myName: string;
+  course?: string;
+  languageName?: string;
   hasCloudSession: boolean;
   threads: ConversationThread[];
+  subjects?: SubjectData[];
   initialThreadId?: string | null;
   onSendMessage: (
     threadId: string,
     text: string,
     attachment?: ChatAttachment,
     extra?: { challengeUrl?: string; challengeTitle?: string },
+  ) => void;
+  onAppendIncomingMessage?: (
+    threadId: string,
+    senderName: string,
+    senderEmail: string,
+    text: string,
   ) => void;
   onCreateEmailThread: (thread: ConversationThread) => void;
   onSyncCloudMessages?: (threadId: string, msgs: ChatMessage[]) => void;
@@ -41,10 +52,13 @@ const QUICK_EMOJIS = ['😊', '👏', '🔥', '📚', '✅', '💡', '🎯', '�
 
 export function CommunicationView({
   myEmail,
+  languageName = 'Català',
   hasCloudSession,
   threads,
+  subjects = [],
   initialThreadId,
   onSendMessage,
+  onAppendIncomingMessage,
   onCreateEmailThread,
   onSyncCloudMessages,
   onChallengeFriend,
@@ -57,6 +71,7 @@ export function CommunicationView({
   const [input, setInput] = useState('');
   const [showEmoji, setShowEmoji] = useState(false);
   const [pendingAttachment, setPendingAttachment] = useState<ChatAttachment | null>(null);
+  const [typingThreadIds, setTypingThreadIds] = useState<string[]>([]);
 
   // New chat by email modal state
   const [newChatOpen, setNewChatOpen] = useState(false);
@@ -80,6 +95,18 @@ export function CommunicationView({
   });
 
   const activeThread = threads.find((t) => t.id === activeId) || visibleThreads[0] || null;
+  const resolveThreadHours = (t: ConversationThread) =>
+    t.officeHours ||
+    subjects.find((s) => s.id === t.subjectId)?.officeHours ||
+    getOfficeHoursForSubject(t.subjectId || t.id);
+
+  const activeTeacherHours =
+    activeThread?.kind === 'professor' ? resolveThreadHours(activeThread) : undefined;
+  const activeTeacherAvailable =
+    activeThread?.kind === 'professor' ? isWithinOfficeHours(activeTeacherHours) : true;
+  const isActiveTeacherTyping = Boolean(
+    activeThread && typingThreadIds.includes(activeThread.id),
+  );
 
   useEffect(() => {
     if (initialThreadId) {
@@ -90,7 +117,7 @@ export function CommunicationView({
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [activeThread?.id, activeThread?.messages.length]);
+  }, [activeThread?.id, activeThread?.messages.length, isActiveTeacherTyping]);
 
   // Real-time Firestore listener for email-based cloud chats (WhatsApp-style)
   useEffect(() => {
@@ -103,17 +130,76 @@ export function CommunicationView({
     return () => unsub();
   }, [hasCloudSession, activeThread?.id, activeThread?.isCloudSynced, myEmail, onSyncCloudMessages]);
 
+  const handleTeacherReply = async (thread: ConversationThread, messageText: string) => {
+    if (!onAppendIncomingMessage) return;
+    const hours = resolveThreadHours(thread);
+    const available = isWithinOfficeHours(hours);
+    const subjName =
+      subjects.find((s) => s.id === thread.subjectId)?.name || thread.name.replace(/^Professor\/a d[e']?\s*/i, '');
+
+    setTypingThreadIds((prev) => (prev.includes(thread.id) ? prev : [...prev, thread.id]));
+
+    if (!available) {
+      window.setTimeout(() => {
+        onAppendIncomingMessage(
+          thread.id,
+          thread.name,
+          thread.email || '',
+          `Ara soc fora d'horari de dubtes (${hours.label}). Torna a escriure dins aquesta franja i t'ho aclareixo.`,
+        );
+        setTypingThreadIds((prev) => prev.filter((id) => id !== thread.id));
+      }, 750);
+      return;
+    }
+
+    try {
+      const resp = await fetch('/api/ai/teacher-reply', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          subjectName: subjName,
+          teacherRole: thread.name,
+          officeHoursLabel: hours.label,
+          studentMessage: messageText,
+          history: thread.messages.slice(-8).map((m) => ({ sender: m.sender, text: m.text })),
+          language: languageName,
+        }),
+      });
+      const data = await resp.json();
+      const replyText =
+        resp.ok && typeof data.reply === 'string' && data.reply.trim()
+          ? data.reply.trim()
+          : 'Revisa els conceptes bàsics del tema i envia-m’ho concretat pas a pas si et queda algun dubte.';
+      onAppendIncomingMessage(thread.id, thread.name, thread.email || '', replyText);
+    } catch {
+      onAppendIncomingMessage(
+        thread.id,
+        thread.name,
+        thread.email || '',
+        'No he pogut carregar la resposta ara mateix. Prova d’enviar el dubte d’aquí un moment.',
+      );
+    } finally {
+      setTypingThreadIds((prev) => prev.filter((id) => id !== thread.id));
+    }
+  };
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!activeThread || (!input.trim() && !pendingAttachment)) return;
+    const messageText = input.trim() || 'Fitxer adjuntat';
+    const currentThread = activeThread;
     onSendMessage(
-      activeThread.id,
-      input.trim() || 'Fitxer adjuntat',
+      currentThread.id,
+      messageText,
       pendingAttachment || undefined,
     );
     setInput('');
     setPendingAttachment(null);
     setShowEmoji(false);
+
+    if (currentThread.kind === 'professor') {
+      void handleTeacherReply(currentThread, messageText);
+    }
   };
 
   const handleFilePick = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -162,7 +248,7 @@ export function CommunicationView({
         email: cleanEmail,
         subtitle: found ? `${found.school}${found.course ? ` · ${found.course}` : ''}` : cleanEmail,
         school: found?.school,
-        mascotId: found?.mascotId || 'piu',
+        mascotId: found?.mascotId || 'none',
         mascotBlendColor: found?.mascotBlendColor || '#FFFFFF',
         isOnline: Boolean(found),
         isCloudSynced: hasCloudSession,
@@ -186,7 +272,7 @@ export function CommunicationView({
         <div>
           <h1 className="text-2xl font-extrabold text-[var(--piu-navy)]">Comunicació</h1>
           <p className="text-xs sm:text-sm text-[var(--piu-text-muted)] mt-0.5">
-            Missatgeria estil WhatsApp per correu electrònic (sense números de telèfon) · El teu correu:{' '}
+            Xats per correu amb companys i professorat per assignatura · El teu correu:{' '}
             <span className="font-mono font-semibold text-[var(--piu-navy)]">{myEmail}</span>
           </p>
         </div>
@@ -225,7 +311,7 @@ export function CommunicationView({
                 [
                   { id: 'tots', label: 'Tots' },
                   { id: 'company', label: 'Companys' },
-                  { id: 'professor', label: 'Docents' },
+                  { id: 'professor', label: 'Professorat' },
                 ] as const
               ).map((item) => (
                 <button
@@ -261,6 +347,10 @@ export function CommunicationView({
               visibleThreads.map((t) => {
                 const active = activeThread?.id === t.id;
                 const last = t.messages[t.messages.length - 1];
+                const isTeacher = t.kind === 'professor';
+                const hours = isTeacher ? resolveThreadHours(t) : undefined;
+                const availableNow = isTeacher ? isWithinOfficeHours(hours) : t.isOnline;
+                const isTyping = typingThreadIds.includes(t.id);
                 return (
                   <button
                     key={t.id}
@@ -277,11 +367,12 @@ export function CommunicationView({
                   >
                     <div className="relative shrink-0">
                       <MascotAvatar
-                        mascotId={t.mascotId || 'piu'}
+                        mascotId={t.mascotId || 'none'}
                         blendColor={t.mascotBlendColor || '#FFFFFF'}
                         size={42}
+                        roundedClassName="rounded-full"
                       />
-                      {t.isOnline && (
+                      {availableNow && (
                         <span className="absolute bottom-0 end-0 w-2.5 h-2.5 rounded-full bg-[#22C55E] ring-2 ring-[var(--piu-surface)]" />
                       )}
                     </div>
@@ -295,11 +386,19 @@ export function CommunicationView({
                         </span>
                       </div>
                       <p className="text-[10px] font-mono text-[#55B8A7] truncate">
-                        {t.email || t.subtitle}
+                        {isTeacher && hours
+                          ? `Horari ${hours.label} · ${availableNow ? 'Disponible' : 'Fora d’horari'}`
+                          : t.email || t.subtitle}
                       </p>
                       <div className="flex items-center justify-between gap-2 mt-0.5">
                         <p className="text-xs text-[var(--piu-text-muted)] truncate">
-                          {last ? (last.sender === 'me' ? `Tu: ${last.text}` : last.text) : 'Comença a xatejar'}
+                          {isTyping
+                            ? 'escribint...'
+                            : last
+                              ? last.sender === 'me'
+                                ? `Tu: ${last.text}`
+                                : last.text
+                              : 'Comença a xatejar'}
                         </p>
                         {t.unread > 0 && (
                           <span className="min-w-[18px] h-[18px] rounded-full bg-[#22C55E] text-white text-[10px] font-extrabold flex items-center justify-center px-1 shrink-0 tabular-nums">
@@ -334,11 +433,12 @@ export function CommunicationView({
                   </button>
                   <div className="relative shrink-0">
                     <MascotAvatar
-                      mascotId={activeThread.mascotId || 'piu'}
+                      mascotId={activeThread.mascotId || 'none'}
                       blendColor={activeThread.mascotBlendColor || '#FFFFFF'}
                       size={40}
+                      roundedClassName="rounded-full"
                     />
-                    {activeThread.isOnline && (
+                    {(activeThread.kind === 'professor' ? activeTeacherAvailable : activeThread.isOnline) && (
                       <span className="absolute bottom-0 end-0 w-2.5 h-2.5 rounded-full bg-[#22C55E] ring-2 ring-[var(--piu-surface)]" />
                     )}
                   </div>
@@ -346,10 +446,23 @@ export function CommunicationView({
                     <h2 className="text-sm font-extrabold text-[var(--piu-navy)] truncate">
                       {activeThread.name}
                     </h2>
-                    <p className="text-[11px] text-[var(--piu-text-muted)] truncate font-mono">
-                      {activeThread.email || activeThread.subtitle}
-                      {activeThread.isOnline ? ' · en línia' : ''}
-                    </p>
+                    {activeThread.kind === 'professor' && activeTeacherHours ? (
+                      <p className="text-[11px] text-[var(--piu-text-muted)] truncate flex items-center gap-1.5">
+                        <Clock className="w-3 h-3 shrink-0" />
+                        <span>
+                          {isActiveTeacherTyping
+                            ? 'escribint...'
+                            : `Horari de dubtes: ${activeTeacherHours.label} (${
+                                activeTeacherAvailable ? 'Disponible ara' : 'Fora d’horari'
+                              })`}
+                        </span>
+                      </p>
+                    ) : (
+                      <p className="text-[11px] text-[var(--piu-text-muted)] truncate font-mono">
+                        {activeThread.email || activeThread.subtitle}
+                        {activeThread.isOnline ? ' · en línia' : ''}
+                      </p>
+                    )}
                   </div>
                 </div>
 
@@ -369,16 +482,18 @@ export function CommunicationView({
               <div className="flex-1 overflow-y-auto piu-scroll p-4 sm:p-5 space-y-2.5 piu-wa-pattern">
                 <div className="flex justify-center mb-2">
                   <span className="rounded-lg bg-[var(--piu-surface)]/90 border border-[var(--piu-border)] px-3 py-1 text-[10px] font-semibold text-[var(--piu-text-muted)] shadow-2xs">
-                    {activeThread.isCloudSynced
-                      ? 'Sincronitzat al núvol amb Web i App Android'
-                      : 'Conversa guardada localment · connecta el teu compte per sincronitzar'}
+                    {activeThread.kind === 'professor' && activeTeacherHours
+                      ? `Tutoria de ${activeThread.name} · Horari ${activeTeacherHours.label}`
+                      : activeThread.isCloudSynced
+                        ? 'Sincronitzat al núvol amb Web i App Android'
+                        : 'Conversa guardada localment · connecta el teu compte per sincronitzar'}
                   </span>
                 </div>
 
                 {activeThread.messages.length === 0 && (
                   <div className="text-center py-8">
                     <p className="inline-block rounded-xl bg-[var(--piu-surface)]/90 px-4 py-2 text-xs text-[var(--piu-text-muted)] shadow-2xs">
-                      Escriu el primer missatge a {activeThread.name} ({activeThread.email})!
+                      Escriu el primer missatge a {activeThread.name} ({activeThread.email}).
                     </p>
                   </div>
                 )}
@@ -448,6 +563,24 @@ export function CommunicationView({
                     </div>
                   );
                 })}
+
+                {/* WhatsApp-style typing dots animation (no AI mascot) */}
+                {isActiveTeacherTyping && (
+                  <div className="flex justify-start piu-enter">
+                    <div className="rounded-2xl rounded-tl-xs bg-white dark:bg-[#202C33] px-4 py-3 shadow-2xs flex items-center gap-1.5">
+                      <span className="w-2 h-2 rounded-full bg-[#8696A0] animate-bounce" />
+                      <span
+                        className="w-2 h-2 rounded-full bg-[#8696A0] animate-bounce"
+                        style={{ animationDelay: '0.16s' }}
+                      />
+                      <span
+                        className="w-2 h-2 rounded-full bg-[#8696A0] animate-bounce"
+                        style={{ animationDelay: '0.32s' }}
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div ref={endRef} />
               </div>
 
@@ -456,7 +589,7 @@ export function CommunicationView({
                 onSubmit={handleSubmit}
                 className="px-3 py-2.5 border-t border-[var(--piu-border)] bg-[var(--piu-surface)] space-y-2 relative"
               >
-                {showEmoji && (
+                {showEmoji && activeThread.kind !== 'professor' && (
                   <div className="flex flex-wrap gap-1.5 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-2">
                     {QUICK_EMOJIS.map((em) => (
                       <button
@@ -487,14 +620,16 @@ export function CommunicationView({
                 )}
 
                 <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowEmoji((v) => !v)}
-                    aria-label="Afegeix emoji"
-                    className="p-2 rounded-xl hover:bg-[var(--piu-surface-muted)] cursor-pointer shrink-0"
-                  >
-                    <Smile className="w-5 h-5 text-[var(--piu-text-muted)]" />
-                  </button>
+                  {activeThread.kind !== 'professor' && (
+                    <button
+                      type="button"
+                      onClick={() => setShowEmoji((v) => !v)}
+                      aria-label="Afegeix emoji"
+                      className="p-2 rounded-xl hover:bg-[var(--piu-surface-muted)] cursor-pointer shrink-0"
+                    >
+                      <Smile className="w-5 h-5 text-[var(--piu-text-muted)]" />
+                    </button>
+                  )}
                   <input ref={fileRef} type="file" className="hidden" onChange={handleFilePick} />
                   <button
                     type="button"
@@ -508,7 +643,13 @@ export function CommunicationView({
                     type="text"
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
-                    placeholder={`Missatge per a ${activeThread.name}...`}
+                    placeholder={
+                      activeThread.kind === 'professor'
+                        ? activeTeacherAvailable
+                          ? `Pregunta un dubte concret (${activeTeacherHours?.label})...`
+                          : `Fora d'horari (${activeTeacherHours?.label}) — pots deixar el missatge...`
+                        : `Missatge per a ${activeThread.name}...`
+                    }
                     className="flex-1 rounded-full border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-4 py-2 text-sm outline-none"
                   />
                   <button
@@ -619,3 +760,4 @@ export function CommunicationView({
     </div>
   );
 }
+

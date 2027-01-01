@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import {
   Bell,
+  Clock,
   Eye,
   EyeOff,
   Globe,
@@ -22,12 +23,15 @@ import { validatePasswordChange } from '../../utils/academicLogic';
 interface SettingsViewProps {
   settings: AppSettings;
   userEmail: string;
+  dailyStudyMinutes: number;
   isCloudUser: boolean;
   hasCloudSession: boolean;
   hasPasswordProvider: boolean;
+  isSaviAccount?: boolean;
   isAdmin: boolean;
   onUpdateSettings: (next: AppSettings) => void;
   onChangeLanguage: (lang: AppLanguage) => void;
+  onChangeDailyStudyMinutes: (minutes: number) => void;
   onChangePassword: (params: {
     currentPassword: string;
     newPassword: string;
@@ -41,12 +45,15 @@ interface SettingsViewProps {
 export function SettingsView({
   settings,
   userEmail,
+  dailyStudyMinutes,
   isCloudUser,
   hasCloudSession,
   hasPasswordProvider,
+  isSaviAccount = false,
   isAdmin,
   onUpdateSettings,
   onChangeLanguage,
+  onChangeDailyStudyMinutes,
   onChangePassword,
   onSendPasswordReset,
   onSaveAdminApkUrl,
@@ -54,6 +61,8 @@ export function SettingsView({
   onSignOut,
 }: SettingsViewProps) {
   const t = getTranslations(settings.language);
+  const canManagePassword = hasCloudSession || isSaviAccount;
+  const effectiveRequireCurrent = hasPasswordProvider || isSaviAccount;
   const [urlDraft, setUrlDraft] = useState(settings.androidDownloadUrl);
   const [urlBusy, setUrlBusy] = useState(false);
   const [urlSaved, setUrlSaved] = useState(false);
@@ -122,7 +131,7 @@ export function SettingsView({
     setPwError('');
     setPwSuccess('');
     const check = validatePasswordChange({
-      requireCurrent: hasPasswordProvider,
+      requireCurrent: effectiveRequireCurrent,
       currentPassword,
       newPassword,
       confirmPassword,
@@ -230,6 +239,47 @@ export function SettingsView({
               </button>
             );
           })}
+        </div>
+      </section>
+
+      {/* Daily Study Streak Goal */}
+      <section className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-5 sm:p-6 space-y-3">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[var(--piu-navy)] flex items-center gap-2">
+              <Clock className="w-4 h-4 text-[#55B8A7]" />
+              Objectiu diari per activar la ratxa
+            </h2>
+            <p className="text-xs text-[var(--piu-text-muted)] mt-0.5">
+              Quan completes el temporitzador diari d&apos;estudi, sumes +1 dia de ratxa i +15 pts.
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {[15, 25, 45, 60].map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => onChangeDailyStudyMinutes(m)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-bold border cursor-pointer ${
+                  dailyStudyMinutes === m
+                    ? 'bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] border-transparent'
+                    : 'border-[var(--piu-border)] text-[var(--piu-navy)]'
+                }`}
+              >
+                {m} min
+              </button>
+            ))}
+            <input
+              type="number"
+              min={5}
+              max={180}
+              value={dailyStudyMinutes}
+              onChange={(e) =>
+                onChangeDailyStudyMinutes(Math.max(5, Math.min(180, Number(e.target.value) || 25)))
+              }
+              className="w-20 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-2.5 py-1.5 text-xs font-bold text-center tabular-nums"
+            />
+          </div>
         </div>
       </section>
 
@@ -422,14 +472,14 @@ export function SettingsView({
               Contrasenya de PiuApunts
             </h2>
             <p className="text-xs text-[var(--piu-text-muted)] mt-0.5">
-              {!hasCloudSession
-                ? 'Per seguretat, les contrasenyes només es gestionen en comptes sincronitzats (Google o correu i contrasenya).'
-                : hasPasswordProvider
+              {!canManagePassword
+                ? 'Per seguretat, les contrasenyes només es gestionen en comptes sincronitzats (Google, @savi.cat o correu).'
+                : effectiveRequireCurrent
                   ? 'Canvia la teva contrasenya d’accés o envia un correu de restabliment.'
                   : 'Actualment entres amb Google. Pots crear una contrasenya de PiuApunts per entrar també amb correu.'}
             </p>
           </div>
-          {hasCloudSession && (
+          {canManagePassword && (
             <button
               type="button"
               onClick={() => setShowPasswords((s) => !s)}
@@ -441,9 +491,9 @@ export function SettingsView({
           )}
         </div>
 
-        {hasCloudSession ? (
+        {canManagePassword ? (
           <form onSubmit={handlePasswordSubmit} className="space-y-3">
-            {hasPasswordProvider && (
+            {effectiveRequireCurrent && (
               <div>
                 <label
                   htmlFor="settings-current-pw"
@@ -523,17 +573,19 @@ export function SettingsView({
                 className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-sm px-5 py-2.5 cursor-pointer disabled:opacity-60"
               >
                 {pwBusy && <Loader2 className="w-4 h-4 animate-spin" />}
-                {hasPasswordProvider ? 'Canviar contrasenya' : 'Crear contrasenya'}
+                {effectiveRequireCurrent ? 'Canviar contrasenya' : 'Crear contrasenya'}
               </button>
 
-              <button
-                type="button"
-                disabled={pwBusy}
-                onClick={() => void handleSendResetEmail()}
-                className="text-xs font-semibold text-[#55B8A7] hover:underline cursor-pointer disabled:opacity-60"
-              >
-                Enviar correu per restablir
-              </button>
+              {hasCloudSession && (
+                <button
+                  type="button"
+                  disabled={pwBusy}
+                  onClick={() => void handleSendResetEmail()}
+                  className="text-xs font-semibold text-[#55B8A7] hover:underline cursor-pointer disabled:opacity-60"
+                >
+                  Enviar correu per restablir
+                </button>
+              )}
             </div>
           </form>
         ) : (

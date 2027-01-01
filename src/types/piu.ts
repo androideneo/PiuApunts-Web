@@ -12,9 +12,22 @@ export type NavSection =
   | 'configuracio';
 
 export type ThemeMode = 'clar' | 'fosc' | 'sistema';
-export type AppLanguage = 'ca' | 'va' | 'es' | 'gl' | 'eu' | 'oc' | 'en' | 'pt' | 'ar';
+export type AppLanguage =
+  | 'ca'
+  | 'va'
+  | 'es'
+  | 'gl'
+  | 'eu'
+  | 'oc'
+  | 'en'
+  | 'pt'
+  | 'fr'
+  | 'it'
+  | 'de'
+  | 'zh'
+  | 'ar';
 export type PlanId = 'closca' | 'pollet' | 'gall' | 'familiar' | 'centres';
-export type MascotId = 'piu' | 'gatia' | 'borradog' | 'plumagrafica' | 'wakapaint';
+export type MascotId = 'none' | 'piu' | 'gatia' | 'borradog' | 'plumagrafica' | 'wakapaint';
 export type MascotVariant = 'static' | 'happy' | 'thinking' | 'celebrating' | 'writing';
 export type MascotAccessory = 'cap' | 'ulleres' | 'corbata' | 'gorra' | 'brillantor';
 export type MascotTint = 'groc' | 'blanc' | 'blau' | 'rosa' | 'menta';
@@ -24,6 +37,21 @@ export interface XpHistoryEntry {
   label: string;
   amount: number;
   createdAt: string;
+}
+
+export interface CustomSubjectTopic {
+  id: string;
+  title: string;
+  description: string;
+  progress: number;
+}
+
+export interface CustomSubjectDef {
+  id: string;
+  name: string;
+  shortName: string;
+  color: string;
+  topics: CustomSubjectTopic[];
 }
 
 export interface UserProfile {
@@ -39,7 +67,12 @@ export interface UserProfile {
   schoolLocation?: string;
   birthYear?: string;
   subjects: string[];
+  hiddenSubjectIds?: string[];
+  customSubjects?: CustomSubjectDef[];
+  customTopicsMap?: Record<string, CustomSubjectTopic[]>;
   streak: number;
+  dailyStudyMinutes?: number;
+  completedStreakDates?: string[];
   points: number;
   spendablePoints?: number;
   streakFreezes?: number;
@@ -54,8 +87,10 @@ export interface UserProfile {
   mascotTint: MascotTint;
   mascotBlendColor?: string;
   mascotBlendStrength?: number;
+  purchasedBlendColors?: string[];
   unlockedMascots?: MascotId[];
   language?: AppLanguage;
+  emailCodeVerified?: boolean;
   isDemoData: boolean;
 }
 
@@ -86,12 +121,21 @@ export interface SubjectSummary {
   keyIdeas: string[];
 }
 
+export interface SubjectOfficeHours {
+  startHour: number;
+  endHour: number;
+  label: string;
+}
+
 export interface SubjectData {
   id: string;
   name: string;
   shortName: string;
   color: string;
   teacherRole: string;
+  isOptional?: boolean;
+  isCustom?: boolean;
+  officeHours?: SubjectOfficeHours;
   progress: number;
   topics: SubjectTopic[];
   summary: SubjectSummary;
@@ -171,6 +215,23 @@ export interface ChallengeItem {
   claimed: boolean;
 }
 
+export interface OpenChallengePrompt {
+  id: string;
+  subjectId: string;
+  title: string;
+  question: string;
+  hint: string;
+}
+
+export interface OpenChallengeGradeResult {
+  promptId: string;
+  score0to10: number;
+  passed: boolean;
+  pointsDelta: number;
+  feedback: string;
+  gradedAt: string;
+}
+
 export interface AchievementItem {
   id: string;
   title: string;
@@ -207,6 +268,7 @@ export interface ConversationThread {
   subtitle: string;
   school?: string;
   subjectId?: string;
+  officeHours?: SubjectOfficeHours;
   mascotId?: MascotId;
   mascotBlendColor?: string;
   isOnline?: boolean;
@@ -269,6 +331,46 @@ export interface AiFlashcard {
   back: string;
 }
 
+export interface OutlineSubSection {
+  id: string;
+  title: string;
+  bullets: string[];
+}
+
+export interface OutlineSection {
+  id: string;
+  title: string;
+  bullets: string[];
+  children?: OutlineSubSection[];
+}
+
+export interface OutlineDocument {
+  title: string;
+  rootTitle: string;
+  sections: OutlineSection[];
+}
+
+export interface ConceptMapNode {
+  id: string;
+  label: string;
+  x: number;
+  y: number;
+  color?: string;
+}
+
+export interface ConceptMapEdge {
+  id: string;
+  from: string;
+  to: string;
+  label: string;
+}
+
+export interface ConceptMapDocument {
+  title: string;
+  nodes: ConceptMapNode[];
+  edges: ConceptMapEdge[];
+}
+
 export interface AiBackgroundJob {
   id: string;
   kind: AiStudioTab;
@@ -286,6 +388,16 @@ export interface NotificationItem {
   targetSection: NavSection;
   targetAiTab?: AiStudioTab;
   targetChatId?: string;
+}
+
+export interface ChallengeParticipantResult {
+  email: string;
+  name: string;
+  mascotId: MascotId;
+  mascotBlendColor: string;
+  score: number;
+  timeSec: number;
+  finishedAt: string;
 }
 
 export interface ShareableChallenge {
@@ -306,10 +418,24 @@ export interface ShareableChallenge {
   opponentBlendColor?: string;
   opponentScore?: number | null;
   opponentTimeSec?: number | null;
+  participants?: ChallengeParticipantResult[];
+  settled?: boolean;
   questions: QuizQuestion[];
   createdAt: string;
   status: 'open' | 'completed';
   isCloudSynced?: boolean;
+}
+
+export interface PublicRankingEntry {
+  uid: string;
+  email: string;
+  displayName: string;
+  school: string;
+  course: string;
+  mascotId: MascotId;
+  mascotBlendColor: string;
+  streak: number;
+  points: number;
 }
 
 export interface FriendDuelState {
@@ -332,3 +458,4 @@ export interface FriendDuelState {
   finished: boolean;
   questions: QuizQuestion[];
 }
+

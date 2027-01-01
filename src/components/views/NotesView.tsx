@@ -19,6 +19,7 @@ interface NotesViewProps {
   subjects: SubjectData[];
   initialSubjectFilter?: string;
   onAddNote: (note: StudyNote) => void;
+  onAddCustomTopic?: (subjectId: string, topicTitle: string, description?: string) => void;
   onDeleteNote: (id: string) => void;
   onToggleBookmark: (id: string) => void;
   onOpenInAi: (noteId: string) => void;
@@ -54,6 +55,7 @@ export function NotesView({
   subjects,
   initialSubjectFilter = 'totes',
   onAddNote,
+  onAddCustomTopic,
   onDeleteNote,
   onToggleBookmark,
   onOpenInAi,
@@ -69,7 +71,9 @@ export function NotesView({
   const [showNewModal, setShowNewModal] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newSubject, setNewSubject] = useState(subjects[0]?.id || 'matematiques');
-  const [newTopic, setNewTopic] = useState('');
+  const [newTopic, setNewTopic] = useState(subjects[0]?.topics[0]?.title || '');
+  const [useCustomTopic, setUseCustomTopic] = useState(false);
+  const [customTopicTitle, setCustomTopicTitle] = useState('');
   const [newContent, setNewContent] = useState('');
 
   // File upload / AI extraction
@@ -142,14 +146,29 @@ export function NotesView({
     }
   };
 
+  const selectedManualSubject = subjects.find((s) => s.id === newSubject) || subjects[0];
+
   const handleCreateManualNote = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newContent.trim()) return;
+    const chosenTopic = useCustomTopic
+      ? customTopicTitle.trim() || 'General'
+      : newTopic.trim() || selectedManualSubject?.topics[0]?.title || 'General';
+    if (
+      useCustomTopic &&
+      customTopicTitle.trim() &&
+      onAddCustomTopic &&
+      !selectedManualSubject?.topics.some(
+        (t) => t.title.toLowerCase() === customTopicTitle.trim().toLowerCase(),
+      )
+    ) {
+      onAddCustomTopic(newSubject, customTopicTitle.trim(), 'Tema creat des d’Apunts.');
+    }
     const note: StudyNote = {
       id: `note-${Date.now()}`,
       title: newTitle.trim(),
       subjectId: newSubject,
-      topic: newTopic.trim() || 'General',
+      topic: chosenTopic,
       fileType: 'txt',
       content: newContent.trim(),
       sourceLabel: 'Apunts propis',
@@ -158,8 +177,12 @@ export function NotesView({
     };
     onAddNote(note);
     setActiveNoteId(note.id);
+    setUploadStatus(`"${note.title}" desat als apunts (+10 pts)!`);
+    setTimeout(() => setUploadStatus(''), 4000);
     setNewTitle('');
-    setNewTopic('');
+    setNewTopic(selectedManualSubject?.topics[0]?.title || '');
+    setUseCustomTopic(false);
+    setCustomTopicTitle('');
     setNewContent('');
     setShowNewModal(false);
   };
@@ -225,7 +248,7 @@ export function NotesView({
         id: `note-${Date.now()}`,
         title: file.name.replace(/\.[^.]+$/, ''),
         subjectId: subjId,
-        topic: 'Document pujat',
+        topic: subjects.find((s) => s.id === subjId)?.topics[0]?.title || 'Document pujat',
         fileType,
         content: extractedContent,
         sourceLabel: `Fitxer: ${file.name}`,
@@ -234,7 +257,7 @@ export function NotesView({
       };
       onAddNote(note);
       setActiveNoteId(note.id);
-      setUploadStatus(`"${file.name}" afegit als teus apunts!`);
+      setUploadStatus(`"${file.name}" afegit a ${subjName} (+10 pts)!`);
       setTimeout(() => setUploadStatus(''), 4000);
     } catch (err) {
       setAiError(err instanceof Error ? err.message : "Error en pujar el fitxer.");
@@ -533,7 +556,13 @@ export function NotesView({
                   </label>
                   <select
                     value={newSubject}
-                    onChange={(e) => setNewSubject(e.target.value)}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setNewSubject(nextId);
+                      const nextSubj = subjects.find((s) => s.id === nextId);
+                      setNewTopic(nextSubj?.topics[0]?.title || '');
+                      setUseCustomTopic(false);
+                    }}
                     className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-2 text-sm"
                   >
                     {subjects.map((s) => (
@@ -547,15 +576,43 @@ export function NotesView({
                   <label className="text-xs font-semibold text-[var(--piu-text-muted)] block mb-1">
                     Tema
                   </label>
+                  <select
+                    value={useCustomTopic ? '__custom__' : newTopic}
+                    onChange={(e) => {
+                      if (e.target.value === '__custom__') {
+                        setUseCustomTopic(true);
+                      } else {
+                        setUseCustomTopic(false);
+                        setNewTopic(e.target.value);
+                      }
+                    }}
+                    className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-2 text-sm"
+                  >
+                    {(selectedManualSubject?.topics || []).map((t) => (
+                      <option key={t.id} value={t.title}>
+                        {t.title}
+                      </option>
+                    ))}
+                    <option value="General">General</option>
+                    <option value="__custom__">+ Nou tema personalitzat...</option>
+                  </select>
+                </div>
+              </div>
+              {useCustomTopic && (
+                <div>
+                  <label className="text-xs font-semibold text-[var(--piu-text-muted)] block mb-1">
+                    Nom del nou tema (s&apos;afegirà a l&apos;assignatura)
+                  </label>
                   <input
                     type="text"
-                    value={newTopic}
-                    onChange={(e) => setNewTopic(e.target.value)}
-                    placeholder="Ex. Àlgebra"
+                    required
+                    value={customTopicTitle}
+                    onChange={(e) => setCustomTopicTitle(e.target.value)}
+                    placeholder="Ex. Logaritmes i exponencials"
                     className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-2 text-sm"
                   />
                 </div>
-              </div>
+              )}
               <div>
                 <label className="text-xs font-semibold text-[var(--piu-text-muted)] block mb-1">
                   Contingut (pots usar **negreta** i `fórmules`)

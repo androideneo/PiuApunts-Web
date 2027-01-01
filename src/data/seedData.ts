@@ -4,12 +4,15 @@ import type {
   ChallengeItem,
   ConversationThread,
   NotificationItem,
+  OpenChallengePrompt,
   PlanId,
+  PublicRankingEntry,
   StudyNote,
   StudyTask,
   SubjectData,
   UserProfile,
 } from '../types/piu';
+import { EXTRA_ESO_SUBJECTS, SUBJECT_OFFICE_HOURS, getOfficeHoursForSubject } from './esoSubjects';
 
 export const MASCOT_ASSETS = {
   icon: '/assets/aistudio/Estudia__avan_a_i_guanya_en_un_piu__4ad9aa75.png',
@@ -21,7 +24,72 @@ export const MASCOT_ASSETS = {
 } as const;
 
 export const DEFAULT_ANDROID_APK_URL =
-  'https://drive.usercontent.google.com/download?id=1-V23pTLB2bt9TIvkfo3LITJvSxVu2C-Y&export=download&confirm=t';
+  'https://raw.githubusercontent.com/androideneo/PiuApunts-App/refs/heads/main/app-debug.apk';
+
+const LEGACY_ANDROID_APK_URL_MARKERS = ['1-V23pTLB2bt9TIvkfo3LITJvSxVu2C-Y'];
+
+export function resolveActiveAndroidApkUrl(candidate?: string | null): string {
+  const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
+  if (!trimmed) return DEFAULT_ANDROID_APK_URL;
+  if (LEGACY_ANDROID_APK_URL_MARKERS.some((marker) => trimmed.includes(marker))) {
+    return DEFAULT_ANDROID_APK_URL;
+  }
+  return trimmed;
+}
+
+export const PRESET_SAVI_PASSWORD = 'Tejup7403';
+
+export interface PresetSaviAccountSeed {
+  email: string;
+  fullName: string;
+  course: string;
+  school: string;
+  dailyStudyMinutes: number;
+}
+
+export const PRESET_SAVI_ACCOUNTS: PresetSaviAccountSeed[] = [
+  {
+    email: 'reinaldo_puente_e23@savi.cat',
+    fullName: 'Reinaldo Puente Quintana',
+    course: "4t d'ESO",
+    school: 'Institut Salvador Vilaseca (Reus)',
+    dailyStudyMinutes: 25,
+  },
+  {
+    email: 'eric.cid@savi.cat',
+    fullName: 'Eric Cid',
+    course: "4t d'ESO",
+    school: 'Institut Salvador Vilaseca (Reus)',
+    dailyStudyMinutes: 25,
+  },
+  {
+    email: 'alitson@savi.cat',
+    fullName: 'Alitson',
+    course: "4t d'ESO",
+    school: 'Institut Salvador Vilaseca (Reus)',
+    dailyStudyMinutes: 25,
+  },
+];
+
+export function findPresetSaviAccount(email?: string | null): PresetSaviAccountSeed | null {
+  const clean = (email || '').trim().toLowerCase();
+  return PRESET_SAVI_ACCOUNTS.find((a) => a.email === clean) || null;
+}
+
+export const DEFAULT_USER_SUBJECT_IDS = [
+  'matematiques',
+  'catala',
+  'castella',
+  'angles',
+  'socials',
+  'biologia',
+  'tecnologia',
+  'fisica-quimica',
+  'educacio-fisica',
+  'musica',
+  'plastica',
+  'valors',
+];
 
 export const INITIAL_PROFILE: UserProfile = {
   fullName: 'Reinaldo Puente Quintana',
@@ -33,36 +101,58 @@ export const INITIAL_PROFILE: UserProfile = {
   province: 'Tarragona',
   comarca: 'Baix Camp',
   municipality: 'Reus',
-  subjects: [
-    'matematiques',
-    'catala',
-    'castella',
-    'angles',
-    'socials',
-    'biologia',
-    'tecnologia',
-    'fisica-quimica',
-  ],
-  streak: 6,
-  points: 850,
-  spendablePoints: 850,
-  streakFreezes: 1,
-  dailyXp: 40,
-  dailyXpDate: '2026-12-30',
-  xpHistory: [
-    { id: 'xp-seed-1', label: 'Tasca completada', amount: 30, createdAt: '2026-12-30T08:15:00Z' },
-    { id: 'xp-seed-2', label: 'Sessió d’Estudi IA', amount: 15, createdAt: '2026-12-29T18:40:00Z' },
-  ],
+  subjects: [...DEFAULT_USER_SUBJECT_IDS],
+  hiddenSubjectIds: [],
+  customSubjects: [],
+  customTopicsMap: {},
+  streak: 0,
+  dailyStudyMinutes: 25,
+  completedStreakDates: [],
+  points: 0,
+  spendablePoints: 0,
+  streakFreezes: 0,
+  dailyXp: 0,
+  dailyXpDate: '',
+  xpHistory: [],
   planId: 'closca',
-  mascotId: 'piu',
-  mascotName: 'Piu',
+  mascotId: 'none',
+  mascotName: 'Sense mascota',
   mascotAccessory: 'cap',
   mascotTint: 'groc',
   mascotBlendColor: '#FFFFFF',
   mascotBlendStrength: 85,
-  unlockedMascots: ['piu'],
+  purchasedBlendColors: ['#FFFFFF'],
+  unlockedMascots: [],
+  emailCodeVerified: true,
   isDemoData: true,
 };
+
+export function createSeedProfileForSavi(seed: PresetSaviAccountSeed): UserProfile {
+  return {
+    ...INITIAL_PROFILE,
+    fullName: seed.fullName,
+    email: seed.email,
+    course: seed.course,
+    school: seed.school,
+    dailyStudyMinutes: seed.dailyStudyMinutes,
+    subjects: [...DEFAULT_USER_SUBJECT_IDS],
+    hiddenSubjectIds: [],
+    customSubjects: [],
+    customTopicsMap: {},
+    streak: 0,
+    completedStreakDates: [],
+    points: 0,
+    spendablePoints: 0,
+    streakFreezes: 0,
+    xpHistory: [],
+    mascotId: 'none',
+    mascotName: 'Sense mascota',
+    unlockedMascots: [],
+    purchasedBlendColors: ['#FFFFFF'],
+    emailCodeVerified: true,
+    isDemoData: false,
+  };
+}
 
 export const SUBJECTS_DATA: SubjectData[] = [
   {
@@ -669,6 +759,14 @@ export const SUBJECTS_DATA: SubjectData[] = [
   },
 ];
 
+export const ALL_BASE_SUBJECTS: SubjectData[] = [
+  ...SUBJECTS_DATA.map((s) => ({
+    ...s,
+    officeHours: SUBJECT_OFFICE_HOURS[s.id] || getOfficeHoursForSubject(s.id),
+  })),
+  ...EXTRA_ESO_SUBJECTS,
+];
+
 export const INITIAL_NOTES: StudyNote[] = [
   {
     id: 'note-polinomis-3',
@@ -920,189 +1018,174 @@ export const INITIAL_ACHIEVEMENTS: AchievementItem[] = [
   { id: 'ach-6', title: 'Esperit d’equip', description: 'Completa un repte amistós amb un company.', unlocked: false, iconKey: 'equip' },
 ];
 
-export const INITIAL_THREADS: ConversationThread[] = [
+export function buildDefaultThreadsForUser(
+  currentEmail: string,
+  subjects: SubjectData[],
+): ConversationThread[] {
+  const normalizedMe = (currentEmail || '').trim().toLowerCase();
+
+  const classmateSeeds: Array<{
+    id: string;
+    name: string;
+    email: string;
+    firstMsg: string;
+    attachment?: { name: string; type: string; sizeLabel: string };
+  }> = [
+    {
+      id: 'th-peer-reinaldo',
+      name: 'Reinaldo Puente',
+      email: 'reinaldo_puente_e23@savi.cat',
+      firstMsg: 'Ei, quan acabis els apunts fem un repte ràpid de mates.',
+    },
+    {
+      id: 'th-peer-eric',
+      name: 'Eric Cid',
+      email: 'eric.cid@savi.cat',
+      firstMsg: 'Et passo el resum de la llei d’Ohm que hem vist a classe.',
+      attachment: { name: 'llei_ohm_resum.txt', type: 'TXT', sizeLabel: '18 KB' },
+    },
+    {
+      id: 'th-peer-alitson',
+      name: 'Alitson',
+      email: 'alitson@savi.cat',
+      firstMsg: 'T’apuntes a fer un test de repàs aquesta tarda?',
+    },
+  ];
+
+  const classmates: ConversationThread[] = classmateSeeds
+    .filter((c) => c.email !== normalizedMe)
+    .map((c) => ({
+      id: c.id,
+      kind: 'company',
+      name: c.name,
+      email: c.email,
+      subtitle: 'Company de classe · 4t ESO',
+      school: 'Institut Salvador Vilaseca',
+      mascotId: 'none',
+      mascotBlendColor: '#FFFFFF',
+      isOnline: true,
+      isCloudSynced: true,
+      unread: 0,
+      messages: [
+        {
+          id: `${c.id}-init`,
+          sender: 'other',
+          senderName: c.name,
+          senderEmail: c.email,
+          text: c.firstMsg,
+          timestamp: '10:15',
+          attachment: c.attachment,
+        },
+      ],
+    }));
+
+  const teachers: ConversationThread[] = subjects.map((subj) => {
+    const hours = subj.officeHours || getOfficeHoursForSubject(subj.id);
+    return {
+      id: `th-prof-${subj.id}`,
+      kind: 'professor',
+      name: subj.teacherRole || `Professor/a de ${subj.name}`,
+      email: `${subj.id}.prof@savi.cat`,
+      subtitle: `Horari de dubtes: ${hours.label}`,
+      school: 'Institut Salvador Vilaseca',
+      subjectId: subj.id,
+      officeHours: hours,
+      mascotId: 'none',
+      mascotBlendColor: '#FFFFFF',
+      isOnline: true,
+      unread: 0,
+      messages: [
+        {
+          id: `prof-${subj.id}-welcome`,
+          sender: 'other',
+          senderName: subj.teacherRole || `Professor/a de ${subj.name}`,
+          senderEmail: `${subj.id}.prof@savi.cat`,
+          text: `Bon dia. Responc dubtes de ${subj.name} en horari de ${hours.label}. Escriu aquí la pregunta concreta.`,
+          timestamp: hours.label.split('–')[0].trim(),
+        },
+      ],
+    };
+  });
+
+  return [...classmates, ...teachers];
+}
+
+export const INITIAL_THREADS: ConversationThread[] = buildDefaultThreadsForUser(
+  INITIAL_PROFILE.email,
+  ALL_BASE_SUBJECTS.filter((s) => DEFAULT_USER_SUBJECT_IDS.includes(s.id)),
+);
+
+export const OPEN_CHALLENGE_PROMPTS: OpenChallengePrompt[] = [
   {
-    id: 'th-prof-mates',
-    kind: 'professor',
-    name: 'Professor/a de Matemàtiques',
-    email: 'mates.vilaseca@savi.cat',
-    subtitle: 'Canal docent · Mostra',
-    school: 'Institut Salvador Vilaseca',
+    id: 'open-mat-1',
     subjectId: 'matematiques',
-    mascotId: 'gatia',
-    mascotBlendColor: '#7DD3FC',
-    isOnline: true,
-    unread: 1,
-    messages: [
-      {
-        id: 'pm-1',
-        sender: 'other',
-        senderName: 'Professor/a de Matemàtiques',
-        senderEmail: 'mates.vilaseca@savi.cat',
-        text: 'Recordeu que per a l’examen del dia 8 entren polinomis, identitats notables i equacions de segon grau.',
-        timestamp: '09:15',
-      },
-      {
-        id: 'pm-2',
-        sender: 'me',
-        senderName: 'Tu',
-        text: 'Gràcies! A l’exercici 4 de la pàgina 48, si el discriminant és negatiu posem que no té solució real?',
-        timestamp: '10:02',
-        status: 'read',
-      },
-      {
-        id: 'pm-3',
-        sender: 'other',
-        senderName: 'Professor/a de Matemàtiques',
-        senderEmail: 'mates.vilaseca@savi.cat',
-        text: 'Exacte, indica `Δ < 0` i conclou que no té solucions en el conjunt dels nombres reals.',
-        timestamp: '10:20',
-      },
-    ],
+    title: 'Equacions de 2n grau pas a pas',
+    question:
+      'Resol l’equació `2x² - 7x + 3 = 0` calculant primer el discriminant (Δ) i explicant quantes solucions té.',
+    hint: 'Recorda `Δ = b² - 4ac` i `x = (-b ± √Δ) / (2a)`.',
   },
   {
-    id: 'th-prof-cat',
-    kind: 'professor',
-    name: 'Professor/a de Llengua catalana',
-    email: 'catala.vilaseca@savi.cat',
-    subtitle: 'Canal docent · Mostra',
-    school: 'Institut Salvador Vilaseca',
+    id: 'open-cat-1',
     subjectId: 'catala',
-    mascotId: 'plumagrafica',
-    mascotBlendColor: '#FFFFFF',
-    isOnline: false,
-    unread: 0,
-    messages: [
-      {
-        id: 'pc-1',
-        sender: 'other',
-        senderName: 'Professor/a de Llengua catalana',
-        senderEmail: 'catala.vilaseca@savi.cat',
-        text: 'He penjat un esquema orientatiu sobre el Noucentisme perquè prepareu la redacció amb calma.',
-        timestamp: 'Ahir, 16:40',
-        attachment: { name: 'guia_noucentisme.pdf', type: 'PDF', sizeLabel: '420 KB' },
-      },
-    ],
+    title: 'Accents diacrítics i pronoms',
+    question:
+      'Explica la diferència entre «més / mes» i «són / son» i posa una frase curta correcta amb cadascun.',
+    hint: 'Pensa en quan porta accent el diacrític i quin significat té.',
   },
   {
-    id: 'th-prof-bio',
-    kind: 'professor',
-    name: 'Professor/a de Biologia i geologia',
-    email: 'biologia.vilaseca@savi.cat',
-    subtitle: 'Canal docent · Mostra',
-    school: 'Institut Salvador Vilaseca',
+    id: 'open-bio-1',
     subjectId: 'biologia',
-    mascotId: 'borradog',
-    mascotBlendColor: '#6EE7B7',
-    isOnline: false,
-    unread: 0,
-    messages: [
-      {
-        id: 'pb-1',
-        sender: 'other',
-        senderName: 'Professor/a de Biologia i geologia',
-        senderEmail: 'biologia.vilaseca@savi.cat',
-        text: 'Molt bon dubte el d’ahir sobre mitosi i meiosi. Si voleu repassar, feu un quadre comparatiu amb el nombre de cèl·lules filles.',
-        timestamp: '26 des.',
-      },
-    ],
+    title: 'Mitosi vs Meiosi',
+    question:
+      'Digues dues diferències clares entre mitosi i meiosi (nombre de cèl·lules finals, càrrega genètica i funció).',
+    hint: 'Relaciona diploide (2n) vs haploide (n).',
   },
   {
-    id: 'th-peer-alitson',
-    kind: 'company',
-    name: 'Alitson',
-    email: 'alitson@savi.cat',
-    subtitle: 'Equip PiuApunts · 4t ESO',
-    school: 'Institut Salvador Vilaseca',
-    mascotId: 'gatia',
-    mascotBlendColor: '#FDA4AF',
-    isOnline: true,
-    unread: 1,
-    isDemoUser: true,
-    messages: [
-      {
-        id: 'pa-1',
-        sender: 'other',
-        senderName: 'Alitson',
-        senderEmail: 'alitson@savi.cat',
-        text: 'T’apuntes a fer un repte curt de Matemàtiques aquesta tarda?',
-        timestamp: '11:05',
-      },
-    ],
+    id: 'open-fq-1',
+    subjectId: 'fisica-quimica',
+    title: 'Conversió i 2a llei de Newton',
+    question:
+      'Un patinet de 15 kg passa de 0 a 18 km/h en 5 segons. Passa la velocitat a m/s, troba l’acceleració i la força neta.',
+    hint: 'Divideix km/h entre 3,6 per passar a m/s.',
   },
   {
-    id: 'th-peer-eric',
-    kind: 'company',
-    name: 'Eric Cid',
-    email: 'eric.cid@savi.cat',
-    subtitle: 'Equip PiuApunts · 4t ESO',
-    school: 'Institut Salvador Vilaseca',
-    mascotId: 'borradog',
-    mascotBlendColor: '#FFFFFF',
-    isOnline: true,
-    unread: 0,
-    isDemoUser: true,
-    messages: [
-      {
-        id: 'pe-1',
-        sender: 'other',
-        senderName: 'Eric Cid',
-        senderEmail: 'eric.cid@savi.cat',
-        text: 'Et passo el resum de la llei d’Ohm que hem comentat al taller!',
-        timestamp: 'Ahir, 18:12',
-        attachment: { name: 'llei_ohm_resum.txt', type: 'TXT', sizeLabel: '18 KB' },
-      },
-    ],
-  },
-  {
-    id: 'th-peer-maria',
-    kind: 'company',
-    name: 'Maria Andrea',
-    email: 'maria.andrea@savi.cat',
-    subtitle: 'Equip PiuApunts · 4t ESO',
-    school: 'Institut Salvador Vilaseca',
-    mascotId: 'wakapaint',
-    mascotBlendColor: '#FFFFFF',
-    isOnline: false,
-    unread: 0,
-    isDemoUser: true,
-    messages: [
-      {
-        id: 'pmar-1',
-        sender: 'other',
-        senderName: 'Maria Andrea',
-        senderEmail: 'maria.andrea@savi.cat',
-        text: 'M’encanta com han quedat les mascotes noves i el canvi de colors!',
-        timestamp: '25 des.',
-      },
-    ],
+    id: 'open-en-1',
+    subjectId: 'angles',
+    title: 'First & Second Conditional',
+    question:
+      'Write two short sentences: one using the 1st Conditional about tomorrow’s exam and one using the 2nd Conditional about a hypothetical superpower.',
+    hint: '1st: If + present, will... / 2nd: If + past, would...',
   },
 ];
+
+export const DEFAULT_RANKING_SEED: PublicRankingEntry[] = PRESET_SAVI_ACCOUNTS.map((acc) => ({
+  uid: `seed_${acc.email.replace(/[^a-z0-9]/g, '_')}`,
+  email: acc.email,
+  displayName: acc.fullName,
+  school: acc.school,
+  course: acc.course,
+  mascotId: 'none',
+  mascotBlendColor: '#FFFFFF',
+  streak: 0,
+  points: 0,
+}));
 
 export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   {
     id: 'notif-1',
-    title: 'Repte diari disponible',
-    body: 'Mantén la ratxa de 6 dies amb 5 preguntes personalitzades d’Estudi IA.',
+    title: 'Sessió d’estudi preparada',
+    body: 'Comença el temporitzador diari des d’Inici per sumar la teva primera ratxa.',
     time: 'Ara',
     read: false,
-    targetSection: 'reptes',
+    targetSection: 'inici',
   },
   {
     id: 'notif-2',
-    title: 'Invitació de l’Alitson',
-    body: 'T’ha proposat un repte amistós de Matemàtiques.',
-    time: 'Fa 25 min',
+    title: 'Missatge de l’Alitson',
+    body: 'T’ha escrit per fer un test de repàs aquesta tarda.',
+    time: 'Fa 20 min',
     read: false,
     targetSection: 'comunicacio',
-  },
-  {
-    id: 'notif-3',
-    title: 'Entrega pròxima: Polinomis',
-    body: 'Els exercicis de la pàgina 48 vencen el 30 de desembre.',
-    time: 'Avui',
-    read: false,
-    targetSection: 'tasques',
   },
 ];
 

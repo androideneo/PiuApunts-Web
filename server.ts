@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import express, { type Request, type Response } from 'express';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -9,7 +10,18 @@ import { z } from 'zod';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const PORT = Number(process.env.PORT) || 3000;
+function readCliArg(flag: string): string | undefined {
+  const idx = process.argv.indexOf(flag);
+  if (idx !== -1 && idx + 1 < process.argv.length) {
+    return process.argv[idx + 1];
+  }
+  const eqPrefix = `${flag}=`;
+  const eqArg = process.argv.find((a) => a.startsWith(eqPrefix));
+  return eqArg ? eqArg.slice(eqPrefix.length) : undefined;
+}
+
+const PORT = Number(readCliArg('--port') || process.env.PORT) || 3000;
+const HOST = readCliArg('--host') || process.env.HOST || '0.0.0.0';
 const IS_PROD = process.env.NODE_ENV === 'production';
 
 const ai = new GoogleGenAI({
@@ -46,7 +58,7 @@ function buildSystemInstruction(language?: string): string {
   const safeLang = (language || '').trim().slice(0, 40) || 'català (Catalunya)';
   return PIU_BASE_RULES.replace(
     '__LANG_RULE__',
-    `Respon SEMPRE en ${safeLang}, amb ortografia i accents correctes, to proper, clar i motivador (adequat per a joves de 12 a 18 anys, sense ser infantil).`,
+    `Respon SEMPRE en ${safeLang}, amb ortografia i accents correctes, to natural, proper i directe d'adolescent/estudiant (12–18 anys), sense sonar infantil ni forçat, i sense abusar d'emojis (posa'n molt pocs o cap).`,
   );
 }
 
@@ -471,15 +483,107 @@ app.post('/api/ai/generate-resource', async (req: Request, res: Response) => {
       return;
     }
 
-    const toolInstructions: Record<'resum' | 'esquema' | 'mapa', string> = {
-      resum: `Elabora un resum clar i estructurat en ${langLabel} amb: introducció breu, **conceptes clau**, definicions importants, exemples resolts (amb notació matemàtica neta si escau) i un apartat final per recordar. Cita la font al final.`,
-      esquema: `Elabora un esquema jeràrquic en ${langLabel} amb punts principals, subpunts i paraules clau en negreta, ideal per repassar ràpidament abans d’un examen. Cita la font.`,
-      mapa: `Elabora un mapa conceptual textual estructurat en ${langLabel} que connecti les idees principals amb fletxes (->), relacions curtes i agrupacions temàtiques. Cita la font.`,
-    };
+    if (tool === 'esquema') {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: `Crea un esquema jeràrquic estructurat en ${langLabel} per repassar ràpid abans d'un examen, basat estrictament en aquests apunts. Sense emojis innecessaris.\n\n${basePrompt}`,
+        system_instruction: sysPrompt,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              rootTitle: { type: 'string' },
+              sections: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    title: { type: 'string' },
+                    bullets: { type: 'array', items: { type: 'string' } },
+                    children: {
+                      type: 'array',
+                      items: {
+                        type: 'object',
+                        properties: {
+                          id: { type: 'string' },
+                          title: { type: 'string' },
+                          bullets: { type: 'array', items: { type: 'string' } },
+                        },
+                        required: ['id', 'title', 'bullets'],
+                      },
+                    },
+                  },
+                  required: ['id', 'title', 'bullets'],
+                },
+              },
+            },
+            required: ['title', 'rootTitle', 'sections'],
+          },
+        },
+        store: false,
+      });
+      const data = JSON.parse(interaction.output_text?.trim() || '{}');
+      res.json({ tool, data, source: sourceTitle || 'Apunts seleccionats' });
+      return;
+    }
+
+    if (tool === 'mapa') {
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: `Crea un mapa conceptual visual de 6 a 9 nodes i les seves connexions en ${langLabel} basat estrictament en aquests apunts. Coordenades x entre 80 i 680, y entre 60 i 400 ben distribuïdes sense solapaments.\n\n${basePrompt}`,
+        system_instruction: sysPrompt,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              nodes: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    label: { type: 'string' },
+                    x: { type: 'number' },
+                    y: { type: 'number' },
+                    color: { type: 'string' },
+                  },
+                  required: ['id', 'label', 'x', 'y'],
+                },
+              },
+              edges: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    id: { type: 'string' },
+                    from: { type: 'string' },
+                    to: { type: 'string' },
+                    label: { type: 'string' },
+                  },
+                  required: ['id', 'from', 'to', 'label'],
+                },
+              },
+            },
+            required: ['title', 'nodes', 'edges'],
+          },
+        },
+        store: false,
+      });
+      const data = JSON.parse(interaction.output_text?.trim() || '{}');
+      res.json({ tool, data, source: sourceTitle || 'Apunts seleccionats' });
+      return;
+    }
 
     const interaction = await ai.interactions.create({
       model: 'gemini-helium',
-      input: `${toolInstructions[tool]}\n\n${basePrompt}`,
+      input: `Elabora un resum clar i directe en ${langLabel} amb: introducció curta, **conceptes clau**, definicions importants, exemples resolts (amb notació matemàtica neta si cal) i punts finals per recordar. Sense emojis excessius. Cita la font al final.\n\n${basePrompt}`,
       system_instruction: sysPrompt,
       store: false,
     });
@@ -487,9 +591,7 @@ app.post('/api/ai/generate-resource', async (req: Request, res: Response) => {
     res.json({
       tool,
       content: interaction.output_text?.trim() || '',
-      title: `${tool === 'resum' ? 'Resum' : tool === 'esquema' ? 'Esquema' : 'Mapa conceptual'}: ${
-        topic || sourceTitle || subject
-      }`,
+      title: `Resum: ${topic || sourceTitle || subject}`,
       source: sourceTitle || 'Apunts seleccionats',
     });
   } catch (err) {
@@ -769,7 +871,7 @@ Estructura l'informe en ${langLabel} amb:
     res.json({
       report: interaction.output_text?.trim() || '',
       citations: extractCitations(interaction.steps),
-      modeNote: 'Recerca web estàndard amb fonts citades (mode gratuït).',
+      modeNote: 'Recerca web estàndard amb fonts citades.',
     });
   } catch (err) {
     const formatted = formatAiError(err);
@@ -777,14 +879,447 @@ Estructura l'informe en ${langLabel} amb:
   }
 });
 
+// 8. AI subject teacher chat (brief, zero emojis, realistic office hours)
+const teacherReplySchema = z.object({
+  subjectName: z.string().min(1).max(80),
+  teacherRole: z.string().max(120).optional(),
+  officeHoursLabel: z.string().max(60),
+  studentMessage: z.string().min(1).max(2000),
+  history: z
+    .array(
+      z.object({
+        sender: z.enum(['me', 'other']),
+        text: z.string().max(2000),
+      }),
+    )
+    .max(12)
+    .optional(),
+  language: z.string().max(40).optional(),
+});
+
+function stripAllEmojis(text: string): string {
+  return text
+    .replace(/\p{Extended_Pictographic}/gu, '')
+    .replace(/\uFE0F/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
+app.post('/api/ai/teacher-reply', async (req: Request, res: Response) => {
+  if (!ensureApiKey(res)) return;
+  const parsed = teacherReplySchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Consulta al professorat no vàlida.' });
+    return;
+  }
+
+  try {
+    const { subjectName, teacherRole, officeHoursLabel, studentMessage, history, language } =
+      parsed.data;
+    const langLabel = language?.trim() || 'català (Catalunya)';
+    const transcript = (history || [])
+      .slice(-6)
+      .map((m) => `${m.sender === 'me' ? 'Alumne' : 'Professor/a'}: ${m.text}`)
+      .join('\n');
+
+    const interaction = await ai.interactions.create({
+      model: 'gemini-3.5-flash-lite',
+      input: `${transcript ? `Historial recent:\n${transcript}\n\n` : ''}Missatge de l'alumne: ${studentMessage}`,
+      system_instruction: `Ets ${teacherRole || `professor/a de ${subjectName}`} d'ESO en un institut de Catalunya.
+Regles estrictes:
+1. Respon en ${langLabel}.
+2. NO utilitzis MAI emojis ni emoticones.
+3. Sigues breu, clar i concís (màxim 2–4 frases o una explicació directa).
+4. Parla com un/a professor/a real de secundària per xat escolar (proper però formal/seriós, sense bromes forçades).
+5. Si cal una fórmula o pas concret, escriu-lo net i curt. Horari de tutoria: ${officeHoursLabel}.`,
+      store: false,
+    });
+
+    const cleanReply = stripAllEmojis(interaction.output_text?.trim() || '');
+    res.json({
+      reply: cleanReply || 'Revisa els apunts del tema i torna-m’ho a preguntar si continua el dubte.',
+    });
+  } catch (err) {
+    const formatted = formatAiError(err);
+    res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
+  }
+});
+
+// 9. AI open-answer challenge grader (0-10 scale -> points delta)
+const gradeChallengeSchema = z.object({
+  promptTitle: z.string().min(1).max(160),
+  promptQuestion: z.string().min(1).max(1500),
+  studentAnswer: z.string().min(2).max(4000),
+  subject: z.string().min(1).max(80),
+  course: z.string().max(60).optional(),
+  language: z.string().max(40).optional(),
+});
+
+app.post('/api/ai/grade-challenge', async (req: Request, res: Response) => {
+  if (!ensureApiKey(res)) return;
+  const parsed = gradeChallengeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Escriu una resposta abans de corregir el repte.' });
+    return;
+  }
+
+  try {
+    const { promptTitle, promptQuestion, studentAnswer, subject, course, language } = parsed.data;
+    const langLabel = language?.trim() || 'català (Catalunya)';
+    const interaction = await ai.interactions.create({
+      model: 'gemini-helium',
+      input: `Avalua aquesta resposta d'un alumne de ${course || "4t d'ESO"} a l'assignatura ${subject}.
+Repte: ${promptTitle}
+Enunciat: ${promptQuestion}
+Resposta de l'alumne: ${studentAnswer}
+
+Retorna una nota justa sobre 10 (score0to10 de 0 a 10 amb decimals si cal) i un feedback curt en ${langLabel} (2-3 frases, directe, sense emojis).`,
+      system_instruction: buildSystemInstruction(langLabel),
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            score0to10: { type: 'number' },
+            feedback: { type: 'string' },
+          },
+          required: ['score0to10', 'feedback'],
+        },
+      },
+      store: false,
+    });
+
+    const data = JSON.parse(interaction.output_text?.trim() || '{}') as {
+      score0to10?: number;
+      feedback?: string;
+    };
+    const score = Math.max(0, Math.min(10, Math.round((Number(data.score0to10) || 0) * 10) / 10));
+    const passed = score >= 5;
+    const pointsDelta = passed
+      ? 20 + Math.round(((score - 5) / 5) * 20)
+      : -(5 + Math.round(((5 - score) / 5) * 15));
+
+    res.json({
+      score0to10: score,
+      passed,
+      pointsDelta,
+      feedback: String(data.feedback || 'Correcció completada.'),
+    });
+  } catch (err) {
+    const formatted = formatAiError(err);
+    res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
+  }
+});
+
+// 10. Calendar AI Assistant — natural language to structured calendar events
+const calendarAiSchema = z.object({
+  prompt: z.string().min(3).max(1200),
+  todayDate: z.string().min(8).max(20),
+  subjects: z.array(z.object({ id: z.string().max(64), name: z.string().max(80) })).max(30),
+  language: z.string().max(40).optional(),
+});
+
+app.post('/api/ai/calendar-events', async (req: Request, res: Response) => {
+  if (!ensureApiKey(res)) return;
+  const parsed = calendarAiSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Descriu els exàmens o entregues que vols apuntar.' });
+    return;
+  }
+
+  try {
+    const { prompt, todayDate, subjects, language } = parsed.data;
+    const langLabel = language?.trim() || 'català (Catalunya)';
+    const interaction = await ai.interactions.create({
+      model: 'gemini-3.5-flash-lite',
+      input: `Avui és ${todayDate}. L'estudiant diu: "${prompt}".
+Assignatures disponibles:
+${subjects.map((s) => `- ${s.id}: ${s.name}`).join('\n')}
+
+Extreu tots els esdeveniments acadèmics en JSON. Data format YYYY-MM-DD, hora format HH:MM (ex: "09:30" o "17:00"), kind només pot ser "examen" | "entrega" | "estudi" | "repte". Respon en ${langLabel}.`,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: {
+          type: 'object',
+          properties: {
+            reply: { type: 'string' },
+            events: {
+              type: 'array',
+              items: {
+                type: 'object',
+                properties: {
+                  title: { type: 'string' },
+                  subjectId: { type: 'string' },
+                  date: { type: 'string' },
+                  time: { type: 'string' },
+                  kind: { type: 'string' },
+                  notes: { type: 'string' },
+                },
+                required: ['title', 'subjectId', 'date', 'time', 'kind'],
+              },
+            },
+          },
+          required: ['reply', 'events'],
+        },
+      },
+      store: false,
+    });
+
+    const data = JSON.parse(interaction.output_text?.trim() || '{}') as {
+      reply?: string;
+      events?: Array<{
+        title?: string;
+        subjectId?: string;
+        date?: string;
+        time?: string;
+        kind?: string;
+        notes?: string;
+      }>;
+    };
+
+    const validKinds = new Set(['examen', 'entrega', 'estudi', 'repte']);
+    const fallbackSubjectId = subjects[0]?.id || 'matematiques';
+    const cleanEvents = (Array.isArray(data.events) ? data.events : []).map((ev, i) => ({
+      id: `cal-ai-${Date.now()}-${i}`,
+      title: String(ev.title || 'Sessió d’estudi').slice(0, 120),
+      subjectId: subjects.some((s) => s.id === ev.subjectId)
+        ? String(ev.subjectId)
+        : fallbackSubjectId,
+      date: /^\d{4}-\d{2}-\d{2}$/.test(String(ev.date || '')) ? String(ev.date) : todayDate,
+      time: /^\d{2}:\d{2}$/.test(String(ev.time || '')) ? String(ev.time) : '17:00',
+      kind: validKinds.has(String(ev.kind)) ? String(ev.kind) : 'estudi',
+      notes: String(ev.notes || '').slice(0, 300),
+    }));
+
+    res.json({
+      reply: String(data.reply || 'Afegit al calendari.'),
+      events: cleanEvents,
+    });
+  } catch (err) {
+    const formatted = formatAiError(err);
+    res.status(formatted.status).json({ error: formatted.message, code: formatted.code });
+  }
+});
+
+// 11. Steam-style 6-digit email verification code (sender: PiuApunts)
+const EMAIL_HMAC_SECRET =
+  process.env.VERIFICATION_SECRET || process.env.GEMINI_API_KEY || 'piuapunts-verification-secret';
+
+function buildSteamStyleEmailHtml(params: {
+  code: string;
+  recipientEmail: string;
+  recipientName?: string;
+  logoUrl: string;
+}): string {
+  const safeName = (params.recipientName || params.recipientEmail.split('@')[0]).replace(/[<>&"]/g, '');
+  const safeEmail = params.recipientEmail.replace(/[<>&"]/g, '');
+  return `<!DOCTYPE html>
+<html lang="ca">
+<head><meta charset="utf-8"><title>PiuApunts — Verificació del compte</title></head>
+<body style="margin:0;padding:24px;background:#10141b;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#d6dee8;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#171d28;border:1px solid #2b3547;border-radius:14px;overflow:hidden;">
+    <tr>
+      <td style="padding:20px 26px;background:linear-gradient(135deg,#1b2434 0%,#121822 100%);border-bottom:2px solid #F5C84C;">
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="vertical-align:middle;">
+              <img src="${params.logoUrl}" alt="PiuApunts" width="40" height="40" style="border-radius:10px;vertical-align:middle;border:1px solid #F5C84C;">
+              <span style="margin-left:12px;font-size:20px;font-weight:800;color:#ffffff;vertical-align:middle;letter-spacing:-0.02em;">PiuApunts</span>
+            </td>
+            <td style="text-align:right;font-size:11px;font-weight:700;color:#F5C84C;text-transform:uppercase;letter-spacing:0.08em;">
+              Seguretat del compte
+            </td>
+          </tr>
+        </table>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:26px;">
+        <p style="margin:0 0 12px;font-size:16px;font-weight:700;color:#ffffff;">Hola, ${safeName}</p>
+        <p style="margin:0 0 18px;font-size:14px;line-height:1.55;color:#b4c0cf;">
+          Aquest és el codi de confirmació per activar el teu compte de <strong style="color:#ffffff;">PiuApunts</strong> associat a <span style="color:#66c0f4;">${safeEmail}</span>:
+        </p>
+        <div style="margin:20px 0;padding:18px;background:#0f141c;border:1px solid #303d52;border-radius:10px;text-align:center;">
+          <div style="font-size:34px;font-weight:800;letter-spacing:10px;color:#F5C84C;font-family:'JetBrains Mono',Consolas,monospace;">
+            ${params.code}
+          </div>
+          <p style="margin:8px 0 0;font-size:11px;color:#8292a6;">Vàlid durant 15 minuts · No el comparteixis amb ningú</p>
+        </div>
+        <p style="margin:0;font-size:12px;line-height:1.5;color:#7e8da1;">
+          Si no has intentat crear un compte o entrar a PiuApunts, pots ignorar aquest missatge tranquil·lament.
+        </p>
+      </td>
+    </tr>
+    <tr>
+      <td style="padding:14px 26px;background:#121720;border-top:1px solid #242e3d;font-size:11px;color:#708094;">
+        Enviat per <strong style="color:#d6dee8;">PiuApunts</strong> · Plataforma educativa per a estudiants
+      </td>
+    </tr>
+  </table>
+</body>
+</html>`;
+}
+
+function signVerificationToken(email: string, code: string, expMs: number): string {
+  const normalized = email.trim().toLowerCase();
+  const payload = Buffer.from(JSON.stringify({ email: normalized, code, exp: expMs })).toString('base64url');
+  const sig = crypto.createHmac('sha256', EMAIL_HMAC_SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+function verifyTokenAndCode(token: string, email: string, code: string): { ok: boolean; error?: string } {
+  const parts = token.split('.');
+  if (parts.length !== 2) return { ok: false, error: 'Token de verificació invàlid.' };
+  const [payload, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', EMAIL_HMAC_SECRET).update(payload).digest('base64url');
+  if (sig.length !== expectedSig.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
+    return { ok: false, error: 'Signatura del codi invàlida.' };
+  }
+  try {
+    const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      email: string;
+      code: string;
+      exp: number;
+    };
+    if (decoded.email !== email.trim().toLowerCase()) {
+      return { ok: false, error: 'El correu no coincideix amb el codi enviat.' };
+    }
+    if (Date.now() > decoded.exp) {
+      return { ok: false, error: 'El codi ha caducat. Demana’n un de nou.' };
+    }
+    if (decoded.code !== code.trim()) {
+      return { ok: false, error: 'El codi introduït no és correcte.' };
+    }
+    return { ok: true };
+  } catch {
+    return { ok: false, error: 'No s’ha pogut validar el codi.' };
+  }
+}
+
+const sendCodeSchema = z.object({
+  email: z.string().email().max(160),
+  fullName: z.string().max(120).optional(),
+});
+
+app.post('/api/auth/send-verification-code', async (req: Request, res: Response) => {
+  const parsed = sendCodeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Introdueix un correu electrònic vàlid.' });
+    return;
+  }
+
+  const email = parsed.data.email.trim().toLowerCase();
+  const code = String(crypto.randomInt(100000, 1000000));
+  const expMs = Date.now() + 15 * 60 * 1000;
+  const challengeToken = signVerificationToken(email, code, expMs);
+  const baseUrl =
+    process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
+      ? process.env.APP_URL.replace(/\/$/, '')
+      : `${req.protocol}://${req.get('host')}`;
+  const logoUrl = `${baseUrl}/assets/aistudio/Estudia__avan_a_i_guanya_en_un_piu__4ad9aa75.png`;
+  const html = buildSteamStyleEmailHtml({
+    code,
+    recipientEmail: email,
+    recipientName: parsed.data.fullName,
+    logoUrl,
+  });
+
+  if (process.env.RESEND_API_KEY) {
+    try {
+      const mailRes = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: process.env.EMAIL_FROM || 'PiuApunts <onboarding@resend.dev>',
+          to: [email],
+          subject: `PiuApunts — El teu codi de verificació: ${code}`,
+          html,
+        }),
+      });
+      if (mailRes.ok) {
+        res.json({
+          ok: true,
+          deliveryMode: 'email',
+          senderName: 'PiuApunts',
+          challengeToken,
+        });
+        return;
+      }
+    } catch {
+      // Fallback to preview below if provider request fails
+    }
+  }
+
+  res.json({
+    ok: true,
+    deliveryMode: 'preview',
+    senderName: 'PiuApunts',
+    challengeToken,
+    previewHtml: html,
+  });
+});
+
+const verifyCodeSchema = z.object({
+  email: z.string().email().max(160),
+  code: z.string().min(6).max(8),
+  challengeToken: z.string().min(10),
+});
+
+app.post('/api/auth/verify-email-code', (req: Request, res: Response) => {
+  const parsed = verifyCodeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Escriu els 6 dígits del codi de confirmació.' });
+    return;
+  }
+  const result = verifyTokenAndCode(
+    parsed.data.challengeToken,
+    parsed.data.email,
+    parsed.data.code,
+  );
+  if (!result.ok) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  res.json({ ok: true, verifiedEmail: parsed.data.email.trim().toLowerCase() });
+});
+
 async function startServer() {
   if (!IS_PROD) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
+    let viteInitError: unknown = null;
+    const vitePromise = import('vite')
+      .then(({ createServer: createViteServer }) =>
+        createViteServer({
+          server: { middlewareMode: true },
+          appType: 'spa',
+        }),
+      )
+      .catch((err) => {
+        viteInitError = err;
+        console.error('Vite middleware initialization failed:', err);
+        return null;
+      });
+
+    app.use(async (req, res, next) => {
+      if (req.path.startsWith('/api/')) {
+        next();
+        return;
+      }
+      const vite = await vitePromise;
+      if (!vite) {
+        res.status(500).send(
+          viteInitError instanceof Error
+            ? `Dev server Vite error: ${viteInitError.message}`
+            : 'Dev server Vite initialization failed.',
+        );
+        return;
+      }
+      vite.middlewares(req, res, next);
     });
-    app.use(vite.middlewares);
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     if (fs.existsSync(distPath)) {
@@ -795,8 +1330,8 @@ async function startServer() {
     }
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`PiuApunts server running at http://localhost:${PORT}`);
+  app.listen(PORT, HOST, () => {
+    console.log(`PiuApunts server running at http://${HOST}:${PORT}`);
   });
 }
 

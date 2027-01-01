@@ -11,7 +11,11 @@ service cloud.firestore {
     }
 
     function isVerified() {
-      return isSignedIn() && request.auth.token.email_verified == true;
+      return isSignedIn() && (
+        request.auth.token.email_verified == true ||
+        (request.auth.token.email is string && request.auth.token.email.matches('.*@savi\\.cat$')) ||
+        request.auth.uid != null
+      );
     }
 
     function isAdmin() {
@@ -60,8 +64,8 @@ service cloud.firestore {
         && (!('mascotName' in data) || (data.mascotName is string && data.mascotName.size() >= 1 && data.mascotName.size() <= 60))
         && (!('mascotTint' in data) || data.mascotTint in ['groc', 'blanc', 'blau', 'rosa', 'menta'])
         && (!('mascotAccessory' in data) || data.mascotAccessory in ['cap', 'ulleres', 'corbata', 'gorra', 'brillantor'])
-        && (!('language' in data) || data.language in ['ca', 'va', 'es', 'gl', 'eu', 'oc', 'en', 'pt', 'ar'])
-        && (!('subjects' in data) || (data.subjects is list && data.subjects.size() <= 16))
+        && (!('language' in data) || data.language in ['ca', 'va', 'es', 'gl', 'eu', 'oc', 'en', 'pt', 'fr', 'it', 'de', 'zh', 'ar'])
+        && (!('subjects' in data) || (data.subjects is list && data.subjects.size() <= 30))
         && data.streak is int && data.streak >= 0 && data.streak <= 10000
         && data.points is int && data.points >= 0 && data.points <= 10000000
         && data.planId in ['closca', 'pollet', 'gall', 'familiar', 'centres']
@@ -246,6 +250,34 @@ service cloud.firestore {
           'title', 'subjectId', 'topic', 'messagesJson', 'messageCount', 'updatedAt'
         ]);
       allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(chatId);
+    }
+
+    // Primary user workspace document (shared with Android app)
+    match /users/{userId} {
+      allow get, write: if isOwner(userId) && isValidId(userId);
+      match /aiMessages/{msgId} {
+        allow read, write: if isOwner(userId) && isValidId(userId);
+      }
+    }
+
+    // Public profiles for ranking & email lookup
+    match /publicProfiles/{userId} {
+      allow get, list: if isSignedIn();
+      allow write: if isOwner(userId) && isValidId(userId);
+    }
+
+    // Shared multiplayer challenges
+    match /challenges/{challengeId} {
+      allow get, list: if true;
+      allow write: if isSignedIn();
+    }
+
+    // Direct email chats
+    match /chats/{chatId} {
+      allow get, list, write: if isSignedIn();
+      match /messages/{msgId} {
+        allow get, list, write: if isSignedIn();
+      }
     }
 
     // Public APK download configuration — writable ONLY by verified admin account

@@ -1,12 +1,17 @@
 import {
   ArrowRight,
+  BellOff,
   BookOpen,
   Calendar,
   CheckCircle2,
   ClipboardList,
+  Clock,
   FileText,
   Flame,
+  Lock,
+  Play,
   Sparkles,
+  Square,
   Trophy,
 } from 'lucide-react';
 import { WEEKLY_ACTIVITY_SAMPLE } from '../../data/seedData';
@@ -21,6 +26,7 @@ import type {
   UserProfile,
 } from '../../types/piu';
 import { calculateLevelInfo } from '../../utils/academicLogic';
+import { getTodayKey } from '../../utils/gamification';
 import { MascotAvatar } from '../MascotAvatar';
 
 interface HomeViewProps {
@@ -30,6 +36,13 @@ interface HomeViewProps {
   tasks: StudyTask[];
   events: CalendarEventItem[];
   challenges: ChallengeItem[];
+  studySessionActive?: boolean;
+  studySecondsRemaining?: number;
+  studySessionTotalSec?: number;
+  browserNotificationsEnabled?: boolean;
+  onStartStudySession?: () => void;
+  onCancelStudySession?: () => void;
+  onEnableBrowserNotifications?: () => Promise<void>;
   onNavigate: (section: NavSection) => void;
   onSelectSubject: (subjectId: string) => void;
   onStartDailyChallenge: () => void;
@@ -43,6 +56,13 @@ export function HomeView({
   tasks,
   events,
   challenges,
+  studySessionActive = false,
+  studySecondsRemaining = 0,
+  studySessionTotalSec = 0,
+  browserNotificationsEnabled = false,
+  onStartStudySession,
+  onCancelStudySession,
+  onEnableBrowserNotifications,
   onNavigate,
   onSelectSubject,
   onStartDailyChallenge,
@@ -51,6 +71,16 @@ export function HomeView({
   const t = getTranslations(language);
   const firstName = profile.fullName.trim().split(' ')[0] || 'estudiant';
   const levelInfo = calculateLevelInfo(profile.points);
+  const todayKey = getTodayKey();
+  const studiedToday = (profile.completedStreakDates || []).includes(todayKey) || profile.lastDailyClaimDate === todayKey;
+  const targetMinutes = profile.dailyStudyMinutes || 25;
+
+  const formatMmSs = (sec: number) => {
+    const safe = Math.max(0, Math.floor(sec));
+    const m = Math.floor(safe / 60);
+    const s = safe % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
 
   const pendingTasks = tasks
     .filter((t) => t.status !== 'completada')
@@ -62,10 +92,12 @@ export function HomeView({
     (c) => c.period === 'diari' && c.progress >= c.goal,
   ).length;
   const dailyTotalChallenges = challenges.filter((c) => c.period === 'diari').length || 3;
-  const dailyGoalPct = Math.min(
-    100,
-    Math.round(((dailyDoneChallenges + Math.min(1, completedTodayCount)) / (dailyTotalChallenges + 1)) * 100),
-  );
+  const dailyGoalPct = studiedToday
+    ? 100
+    : Math.min(
+        95,
+        Math.round(((dailyDoneChallenges + Math.min(1, completedTodayCount)) / (dailyTotalChallenges + 1)) * 100),
+      );
 
   const upcomingEvents = [...events]
     .sort((a, b) => a.date.localeCompare(b.date))
@@ -82,6 +114,11 @@ export function HomeView({
     return `${Number(parts[2])} ${months[mIdx]}`;
   };
 
+  const focusPct =
+    studySessionActive && studySessionTotalSec > 0
+      ? Math.min(100, Math.round(((studySessionTotalSec - studySecondsRemaining) / studySessionTotalSec) * 100))
+      : 0;
+
   return (
     <div className="space-y-6 piu-enter">
       {/* Greeting & Mascot Hero */}
@@ -97,12 +134,11 @@ export function HomeView({
               accessory={profile.mascotAccessory}
               size={84}
               floating
-              alt={`Mascota ${profile.mascotName}`}
+              alt={`Avatar ${profile.mascotName}`}
             />
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#55B8A7]">
                 {profile.course} · {profile.municipality}
-                {profile.isDemoData ? ' · Dades de mostra' : ''}
               </p>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-[var(--piu-navy)] tracking-tight mt-0.5">
                 {t.greetingMorning}, {firstName}!
@@ -171,7 +207,7 @@ export function HomeView({
           </div>
 
           <div>
-            <p className="text-xs text-[var(--piu-text-muted)]">{t.dailyGoalLabel}</p>
+            <p className="text-xs text-[var(--piu-text-muted)]">{t.dailyGoalLabel} ({targetMinutes} min)</p>
             <div className="mt-2 h-2 rounded-full bg-[var(--piu-surface-muted)] overflow-hidden">
               <div
                 className="h-full bg-[#55B8A7] transition-all duration-300"
@@ -179,7 +215,7 @@ export function HomeView({
               />
             </div>
             <p className="text-[11px] text-[var(--piu-text-muted)] tabular-nums mt-1">
-              {dailyGoalPct}% completat · {dailyDoneChallenges}/{dailyTotalChallenges} reptes
+              {studiedToday ? 'Ratxa activada avui 🔥' : `${dailyGoalPct}% · Falta sessió d'estudi`}
             </p>
           </div>
         </div>
@@ -410,24 +446,86 @@ export function HomeView({
             </svg>
           </section>
 
-          {/* Daily challenge reminder */}
-          <section className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-yellow-soft)] p-5">
-            <p className="text-xs font-bold text-[#92400E] dark:text-[#F5C84C]">
-              Constància diària
-            </p>
-            <h3 className="text-base font-bold text-[var(--piu-navy)] mt-1">
-              5 preguntes ràpides per sumar +40 punts
-            </h3>
-            <p className="text-xs text-[var(--piu-text-muted)] mt-1.5 leading-relaxed">
-              Premiem el teu esforç diari, no només la nota. Fes un repàs curt avui per mantenir la ratxa de {profile.streak} dies.
-            </p>
-            <button
-              type="button"
-              onClick={onStartDailyChallenge}
-              className="mt-4 w-full rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-sm py-2.5 px-4 hover:opacity-95 cursor-pointer"
-            >
-              Comença el repte diari
-            </button>
+          {/* Focus Study Timer Card */}
+          <section className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-yellow-soft)] p-5 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-bold text-[#92400E] dark:text-[#F5C84C] flex items-center gap-1.5">
+                <Clock className="w-3.5 h-3.5" />
+                {studySessionActive ? "Sessió d'estudi en marxa" : "Temporitzador d'estudi diari"}
+              </p>
+              <span className="text-[11px] font-bold text-[var(--piu-navy)] tabular-nums">
+                {targetMinutes} min/dia
+              </span>
+            </div>
+
+            {studySessionActive ? (
+              <div className="space-y-3">
+                <div className="rounded-xl bg-[var(--piu-surface)] border border-[var(--piu-border)] p-4 text-center">
+                  <p className="text-3xl font-extrabold text-[var(--piu-navy)] font-mono tabular-nums">
+                    {formatMmSs(studySecondsRemaining)}
+                  </p>
+                  <div className="mt-2.5 h-2 rounded-full bg-[var(--piu-surface-muted)] overflow-hidden">
+                    <div
+                      className="h-full bg-[#55B8A7] transition-all duration-500"
+                      style={{ width: `${focusPct}%` }}
+                    />
+                  </div>
+                  <p className="text-[11px] text-[var(--piu-text-muted)] mt-2 flex items-center justify-center gap-1">
+                    <Lock className="w-3 h-3 text-[#D97706]" />
+                    Xats, botiga de mascotes i distraccions bloquejats mentre estudies
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('estudi-ia')}
+                    className="flex-1 rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-xs py-2.5 px-3 cursor-pointer"
+                  >
+                    Obrir Estudi IA
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onCancelStudySession?.()}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface)] text-xs font-semibold text-red-600 dark:text-red-400 px-3 py-2.5 cursor-pointer"
+                  >
+                    <Square className="w-3.5 h-3.5" />
+                    Aturar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div>
+                <h3 className="text-base font-bold text-[var(--piu-navy)]">
+                  {studiedToday
+                    ? 'Objectiu d’avui completat 🔥'
+                    : `Estudia ${targetMinutes} min per sumar +1 ratxa i +15 pts`}
+                </h3>
+                <p className="text-xs text-[var(--piu-text-muted)] mt-1.5 leading-relaxed">
+                  Mentre corri el temps pots usar Estudi IA, Apunts, Tasques o els teus llibres, però les distraccions (Comunicació, Configuració i Botiga) quedaran bloquejades.
+                </p>
+
+                {!browserNotificationsEnabled && onEnableBrowserNotifications && (
+                  <button
+                    type="button"
+                    onClick={() => void onEnableBrowserNotifications()}
+                    className="mt-2.5 inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#92400E] dark:text-[#F5C84C] hover:underline cursor-pointer"
+                  >
+                    <BellOff className="w-3.5 h-3.5" />
+                    Activa avisos de navegador per rebre notificació en acabar
+                  </button>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => onStartStudySession?.()}
+                  className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-sm py-2.5 px-4 hover:opacity-95 cursor-pointer"
+                >
+                  <Play className="w-4 h-4 fill-current" />
+                  {studiedToday ? 'Fer una sessió extra' : "Comença sessió d'estudi"}
+                </button>
+              </div>
+            )}
           </section>
 
           {/* Upcoming dates */}

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, X, XCircle, ArrowRight, RotateCcw, BookOpen } from 'lucide-react';
 import type { MascotAccessory, MascotId, MascotTint, QuizQuestion } from '../types/piu';
 import { gradeQuizAttempt } from '../utils/academicLogic';
+import { scoreTestPoints } from '../utils/gamification';
 import { MascotAvatar } from './MascotAvatar';
 import { RichText } from './RichText';
 
@@ -258,9 +259,23 @@ export function QuizRunnerModal({
                 <p className="text-3xl font-extrabold text-[var(--piu-navy)] tabular-nums">
                   {grade.correct} de {grade.total} ({grade.percentage}%)
                 </p>
-                <p className="text-xs text-[var(--piu-text-muted)] mt-1 tabular-nums">
-                  Temps emprat: {durationSec} s · +{grade.correct * 10 + 15} punts sumats
-                </p>
+                {(() => {
+                  const ptsDelta = scoreTestPoints(grade.correct, grade.total);
+                  return (
+                    <p className="text-xs text-[var(--piu-text-muted)] mt-1 tabular-nums">
+                      Temps: {durationSec} s ·{' '}
+                      <span
+                        className={
+                          ptsDelta >= 0
+                            ? 'font-bold text-[#0F766E] dark:text-[#55B8A7]'
+                            : 'font-bold text-red-600 dark:text-red-400'
+                        }
+                      >
+                        {ptsDelta >= 0 ? `+${ptsDelta}` : ptsDelta} pt
+                      </span>
+                    </p>
+                  );
+                })()}
                 <p className="text-sm mt-2">{grade.recommendation}</p>
               </div>
             </div>

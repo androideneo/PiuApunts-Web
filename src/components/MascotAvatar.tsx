@@ -179,7 +179,7 @@ function renderImageBlendDataUrl(baseData: ImageData, blendHex: string, strength
 }
 
 export function MascotAvatar({
-  mascotId = 'piu',
+  mascotId = 'none',
   variant = 'static',
   tint = 'groc',
   blendColor,
@@ -197,18 +197,24 @@ export function MascotAvatar({
 
   // Only Piu uses the legacy animated GIFs when happy/thinking/celebrating and no custom blend is active
   const usePiuGif =
+    def !== null &&
     def.id === 'piu' &&
     isNeutralBlend &&
     (variant === 'happy' || variant === 'thinking' || variant === 'celebrating');
 
-  const sourceForCanvas = def.src;
-  const cacheKey = `${sourceForCanvas}|${def.hasWhiteBackground ? '1' : '0'}|${resolvedBlendHex}|${blendStrength}`;
+  const sourceForCanvas = def?.src || '';
+  const cacheKey = `${sourceForCanvas}|${def?.hasWhiteBackground ? '1' : '0'}|${resolvedBlendHex}|${blendStrength}`;
   const [renderedSrc, setRenderedSrc] = useState<string | null>(() => {
+    if (!def) return null;
     if (usePiuGif) return MASCOT_ASSETS[variant] || def.src;
     return blendedUrlCache.get(cacheKey) || null;
   });
 
   useEffect(() => {
+    if (!def) {
+      setRenderedSrc(null);
+      return;
+    }
     if (usePiuGif) {
       setRenderedSrc(MASCOT_ASSETS[variant] || def.src);
       return;
@@ -231,7 +237,26 @@ export function MascotAvatar({
     return () => {
       cancelled = true;
     };
-  }, [usePiuGif, variant, def.src, def.hasWhiteBackground, sourceForCanvas, resolvedBlendHex, blendStrength, cacheKey]);
+  }, [def, usePiuGif, variant, sourceForCanvas, resolvedBlendHex, blendStrength, cacheKey]);
+
+  if (!def) {
+    return (
+      <div
+        role="img"
+        aria-label={alt || 'Sense foto de perfil'}
+        className={`relative inline-flex items-center justify-center shrink-0 select-none overflow-hidden bg-[#CBD5E1] dark:bg-[#334155] text-white/95 dark:text-slate-300 ${roundedClassName} ${className}`}
+        style={{ width: size, height: size }}
+      >
+        <svg viewBox="0 0 64 64" className="w-[74%] h-[74%] translate-y-[8%]" aria-hidden="true">
+          <circle cx="32" cy="22" r="12.5" fill="currentColor" />
+          <path
+            d="M10 58c0-11.5 9.8-19 22-19s22 7.5 22 19z"
+            fill="currentColor"
+          />
+        </svg>
+      </div>
+    );
+  }
 
   const animClass =
     variant === 'writing'
