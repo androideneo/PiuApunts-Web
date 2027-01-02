@@ -10,7 +10,7 @@ export const STREAK_FREEZE_COST = 200;
 export const COLOR_UNLOCK_COST = 100;
 export const NOTE_UPLOAD_POINTS = 10;
 export const DAILY_STUDY_STREAK_POINTS = 15;
-export const MAX_STREAK_FREEZES = 3;
+export const MAX_STREAK_FREEZES = 15;
 export const DAILY_XP_GOAL = 120;
 
 export function getTodayKey(now: Date = new Date()): string {
@@ -248,7 +248,120 @@ function dayDiff(fromDateKey: string, toDateKey: string): number {
 }
 
 /**
+ * Progressive streak freeze cost in freeze items:
+ * 1st frozen day = 1 freeze, 2nd = 2 freezes, 3rd = 3 freezes, etc.
+ */
+export function getNextFreezeCostCount(
+  profile: Pick<UserProfile, 'streakFreezeDaysUsed'>,
+): number {
+  return Math.max(0, Math.floor(profile.streakFreezeDaysUsed || 0)) + 1;
+}
+
+export function getDailyAccumulatedSec(
+  profile: Pick<UserProfile, 'dailyStudyAccumulatedSec' | 'dailyStudyAccumulatedDate'>,
+  todayKey: string = getTodayKey(),
+): number {
+  if (profile.dailyStudyAccumulatedDate !== todayKey) return 0;
+  return Math.max(0, Math.floor(profile.dailyStudyAccumulatedSec || 0));
+}
+
+export function addDailyStudySeconds(
+  profile: UserProfile,
+  addedSeconds: number,
+  todayKey: string = getTodayKey(),
+): UserProfile {
+  const safeAdd = Math.max(0, Math.floor(addedSeconds));
+  const current = getDailyAccumulatedSec(profile, todayKey);
+  return {
+    ...profile,
+    dailyStudyAccumulatedSec: current + safeAdd,
+    dailyStudyAccumulatedDate: todayKey,
+  };
+}
+
+/**
+ * Merges permanent account purchases (mascots & colors) monotonically so
+ * cross-device sync never drops an item bought on Web or Android.
+ */
+export function mergePermanentUnlocks(
+  local: UserProfile,
+  cloud: Partial<UserProfile>,
+): { unlockedMascots: MascotId[]; purchasedBlendColors: string[]; frozenStreakDates: string[]; completedStreakDates: string[] } {
+  const unlockedMascots = Array.from(
+    new Set([
+      ...getUnlockedMascots(local),
+      ...(Array.isArray(cloud.unlockedMascots)
+        ? cloud.unlockedMascots.filter((id): id is Exclude<MascotId, 'none'> => Boolean(id) && id !== 'none')
+        : []),
+    ]),
+  ) as MascotId[];
+  const purchasedBlendColors = getPurchasedBlendColors({
+    purchasedBlendColors: [
+      ...(local.purchasedBlendColors || []),
+      ...(cloud.purchasedBlendColors || []),
+    ],
+  });
+  const frozenStreakDates = Array.from(
+    new Set([...(local.frozenStreakDates || []), ...(cloud.frozenStreakDates || [])]),
+  ).sort();
+  const completedStreakDates = Array.from(
+    new Set([...(local.completedStreakDates || []), ...(cloud.completedStreakDates || [])]),
+  ).sort();
+  return { unlockedMascots, purchasedBlendColors, frozenStreakDates, completedStreakDates };
+}
+
+/**
+ * Manually freezes today's streak using the progressive freeze count (1, 2, 3...).
+ */
+export function useManualStreakFreeze(
+  profile: UserProfile,
+  todayKey: string = getTodayKey(),
+): {
+  ok: boolean;
+  profile: UserProfile;
+  consumed: number;
+  required: number;
+  error?: 'already_completed' | 'already_frozen' | 'not_enough_freezes';
+} {
+  const completedDates = Array.isArray(profile.completedStreakDates)
+    ? Array.from(new Set(profile.completedStreakDates))
+    : [];
+  const frozenDates = Array.isArray(profile.frozenStreakDates)
+    ? Array.from(new Set(profile.frozenStreakDates))
+    : [];
+
+  if (completedDates.includes(todayKey) || profile.lastDailyClaimDate === todayKey) {
+    return { ok: false, profile, consumed: 0, required: 0, error: 'already_completed' };
+  }
+  if (frozenDates.includes(todayKey)) {
+    return { ok: false, profile, consumed: 0, required: 0, error: 'already_frozen' };
+  }
+
+  const required = getNextFreezeCostCount(profile);
+  const owned = Math.max(0, Math.floor(profile.streakFreezes || 0));
+  if (owned < required) {
+    return { ok: false, profile, consumed: 0, required, error: 'not_enough_freezes' };
+  }
+
+  const nextFrozen = Array.from(new Set([...frozenDates, todayKey])).sort();
+  const nextDaysUsed = Math.max(0, Math.floor(profile.streakFreezeDaysUsed || 0)) + 1;
+  return {
+    ok: true,
+    consumed: required,
+    required,
+    profile: {
+      ...profile,
+      streakFreezes: owned - required,
+      streakFreezeDaysUsed: nextDaysUsed,
+      frozenStreakDates: nextFrozen,
+      lastDailyClaimDate: todayKey,
+    },
+  };
+}
+
+/**
  * Completes today's focus study session, sets calendar flame, increments streak, and grants points.
+ * Uses progressive streak freeze costs for missed days: 1st frozen day = 1 freeze, 2nd = 2, etc.
  */
 export function completeDailyStudyStreak(
   profile: UserProfile,
@@ -258,36 +371,66 @@ export function completeDailyStudyStreak(
   profile: UserProfile;
   awarded: number;
   usedFreeze: boolean;
+  freezesConsumed: number;
   alreadyCompletedToday: boolean;
 } {
   const completedDates = Array.isArray(profile.completedStreakDates)
     ? Array.from(new Set(profile.completedStreakDates))
     : [];
+  const frozenDates = Array.isArray(profile.frozenStreakDates)
+    ? Array.from(new Set(profile.frozenStreakDates))
+    : [];
 
-  if (profile.lastDailyClaimDate === todayKey || completedDates.includes(todayKey)) {
+  if (completedDates.includes(todayKey)) {
     return {
       ok: true,
-      profile,
+      profile: {
+        ...profile,
+        dailyStudyAccumulatedSec: 0,
+        dailyStudyAccumulatedDate: todayKey,
+      },
       awarded: 0,
       usedFreeze: false,
+      freezesConsumed: 0,
       alreadyCompletedToday: true,
     };
   }
 
   let nextStreak = Math.max(0, profile.streak || 0);
-  let nextFreezes = Math.max(0, profile.streakFreezes || 0);
+  let nextFreezes = Math.max(0, Math.floor(profile.streakFreezes || 0));
+  let nextDaysUsed = Math.max(0, Math.floor(profile.streakFreezeDaysUsed || 0));
   let usedFreeze = false;
+  let freezesConsumed = 0;
+  let nextFrozenDates = [...frozenDates];
 
   if (profile.lastDailyClaimDate) {
     const gap = dayDiff(profile.lastDailyClaimDate, todayKey);
-    if (gap === 1) {
+    if (gap === 0 && frozenDates.includes(todayKey)) {
       nextStreak += 1;
-    } else if (gap === 2 && nextFreezes > 0) {
-      nextFreezes -= 1;
+    } else if (gap === 1) {
       nextStreak += 1;
-      usedFreeze = true;
     } else if (gap > 1) {
-      nextStreak = 1;
+      const missedDays = gap - 1;
+      let needed = 0;
+      for (let i = 1; i <= missedDays; i++) {
+        needed += nextDaysUsed + i;
+      }
+      if (nextFreezes >= needed && missedDays <= 5) {
+        nextFreezes -= needed;
+        freezesConsumed = needed;
+        usedFreeze = true;
+        nextDaysUsed += missedDays;
+        nextStreak += 1;
+        const baseMs = Date.parse(`${profile.lastDailyClaimDate}T00:00:00Z`);
+        for (let i = 1; i <= missedDays; i++) {
+          const d = new Date(baseMs + i * 86_400_000).toISOString().slice(0, 10);
+          if (!nextFrozenDates.includes(d)) nextFrozenDates.push(d);
+        }
+        nextFrozenDates.sort();
+      } else {
+        nextStreak = 1;
+        nextDaysUsed = 0;
+      }
     }
   } else {
     nextStreak = Math.max(1, nextStreak + 1);
@@ -298,8 +441,12 @@ export function completeDailyStudyStreak(
     ...profile,
     streak: nextStreak,
     streakFreezes: nextFreezes,
+    streakFreezeDaysUsed: nextDaysUsed,
+    frozenStreakDates: nextFrozenDates,
     lastDailyClaimDate: todayKey,
     completedStreakDates: nextDates,
+    dailyStudyAccumulatedSec: 0,
+    dailyStudyAccumulatedDate: todayKey,
   };
   const updated = applyPointsDelta(
     baseProfile,
@@ -313,6 +460,7 @@ export function completeDailyStudyStreak(
     profile: updated.profile,
     awarded: DAILY_STUDY_STREAK_POINTS,
     usedFreeze,
+    freezesConsumed,
     alreadyCompletedToday: false,
   };
 }

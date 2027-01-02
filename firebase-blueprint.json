@@ -353,6 +353,14 @@
       "schema": { "$ref": "#/entities/AiChatThread" },
       "description": "AI study chat history organized by subject and topic, scoped strictly to the owning user."
     },
+    "/users/{userId}/conceptMaps/{mapId}": {
+      "schema": { "$ref": "#/entities/UserNote" },
+      "description": "Interactive concept maps synced between PiuApunts Web and Android."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/UserTask" },
+      "description": "Synced notifications across PiuApunts Web and Android."
+    },
     "/appConfig/{docId}": {
       "schema": { "$ref": "#/entities/AndroidAppConfig" },
       "description": "Global app download config readable by anyone and writable only by verified admin androneogamer@gmail.com."

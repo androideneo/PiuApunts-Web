@@ -391,14 +391,14 @@ const studyToolSchema = z.object({
   language: z.string().max(40).optional(),
   difficulty: z.enum(['senzill', 'estàndard', 'avançat']).optional(),
   sourceTitle: z.string().max(160).optional(),
-  sourceContent: z.string().min(10).max(12000),
+  sourceContent: z.string().min(3).max(12000),
 });
 
 app.post('/api/ai/generate-resource', async (req: Request, res: Response) => {
   if (!ensureApiKey(res)) return;
   const parsed = studyToolSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: 'Selecciona uns apunts amb prou text per generar el material.' });
+    res.status(400).json({ error: 'Escriu un tema o selecciona uns apunts amb text per generar el material.' });
     return;
   }
 
@@ -1103,93 +1103,259 @@ Extreu tots els esdeveniments acadèmics en JSON. Data format YYYY-MM-DD, hora f
   }
 });
 
-// 11. Steam-style 6-digit email verification code (sender: PiuApunts)
+// 11. Branded PiuApunts 6-digit email verification & password-reset codes (sender: PiuApunts)
 const EMAIL_HMAC_SECRET =
-  process.env.VERIFICATION_SECRET || process.env.GEMINI_API_KEY || 'piuapunts-verification-secret';
+  process.env.VERIFICATION_SECRET || crypto.randomBytes(32).toString('hex');
 
-function buildSteamStyleEmailHtml(params: {
+const CODE_REQUEST_WINDOW_MS = 10 * 60 * 1000;
+const CODE_REQUEST_MAX = 6;
+const CODE_VERIFY_MAX_ATTEMPTS = 8;
+const codeRequestBuckets = new Map<string, { count: number; resetAt: number }>();
+const codeVerifyBuckets = new Map<string, { count: number; resetAt: number }>();
+
+function checkRateLimit(
+  bucket: Map<string, { count: number; resetAt: number }>,
+  key: string,
+  max: number,
+  windowMs: number,
+): boolean {
+  const now = Date.now();
+  const entry = bucket.get(key);
+  if (!entry || now > entry.resetAt) {
+    bucket.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  if (entry.count >= max) return false;
+  entry.count += 1;
+  return true;
+}
+
+let cachedLogoBase64: string | null | undefined;
+function getPiuLogoBase64(): string | null {
+  if (cachedLogoBase64 !== undefined) return cachedLogoBase64;
+  const candidates = [
+    path.resolve(__dirname, 'public/assets/aistudio/Estudia__avan_a_i_guanya_en_un_piu__4ad9aa75.png'),
+    path.resolve(__dirname, 'dist/assets/aistudio/Estudia__avan_a_i_guanya_en_un_piu__4ad9aa75.png'),
+  ];
+  for (const filePath of candidates) {
+    try {
+      if (fs.existsSync(filePath)) {
+        cachedLogoBase64 = fs.readFileSync(filePath).toString('base64');
+        return cachedLogoBase64;
+      }
+    } catch {
+      // try next path
+    }
+  }
+  cachedLogoBase64 = null;
+  return null;
+}
+
+type CodePurpose = 'verify' | 'reset';
+
+function getEmailCopy(lang: string, purpose: CodePurpose) {
+  const l = (lang || 'ca').toLowerCase().slice(0, 2);
+  if (l === 'es') {
+    return purpose === 'reset'
+      ? {
+          subjectPrefix: 'PiuApunts — Código para cambiar tu contraseña:',
+          badge: 'Recuperación de cuenta',
+          greeting: 'Hola',
+          intro: 'Usa este código de 6 dígitos para verificar tu identidad y cambiar tu contraseña en',
+          validity: 'Válido durante 15 minutos. No lo compartas con nadie.',
+          ignore: 'Si no has solicitado restablecer tu contraseña, puedes ignorar este correo.',
+          footer: 'Enviado por PiuApunts · Plataforma educativa para estudiantes',
+          textIntro: 'Tu código de PiuApunts para recuperar la contraseña es:',
+        }
+      : {
+          subjectPrefix: 'PiuApunts — Tu código de verificación:',
+          badge: 'Seguridad de la cuenta',
+          greeting: 'Hola',
+          intro: 'Usa este código de 6 dígitos para confirmar tu correo y activar tu cuenta en',
+          validity: 'Válido durante 15 minutos. No lo compartas con nadie.',
+          ignore: 'Si no has intentado crear una cuenta en PiuApunts, puedes ignorar este correo.',
+          footer: 'Enviado por PiuApunts · Plataforma educativa para estudiantes',
+          textIntro: 'Tu código de verificación de PiuApunts es:',
+        };
+  }
+  if (l === 'en') {
+    return purpose === 'reset'
+      ? {
+          subjectPrefix: 'PiuApunts — Password recovery code:',
+          badge: 'Account recovery',
+          greeting: 'Hi',
+          intro: 'Enter this 6-digit code to verify your identity and update your password on',
+          validity: 'Valid for 15 minutes. Never share this code with anyone.',
+          ignore: 'If you did not request a password reset, you can safely ignore this email.',
+          footer: 'Sent by PiuApunts · Study platform for students',
+          textIntro: 'Your PiuApunts password recovery code is:',
+        }
+      : {
+          subjectPrefix: 'PiuApunts — Verification code:',
+          badge: 'Account security',
+          greeting: 'Hi',
+          intro: 'Enter this 6-digit code to confirm your email and activate your account on',
+          validity: 'Valid for 15 minutes. Never share this code with anyone.',
+          ignore: 'If you did not try to create a PiuApunts account, you can safely ignore this email.',
+          footer: 'Sent by PiuApunts · Study platform for students',
+          textIntro: 'Your PiuApunts verification code is:',
+        };
+  }
+  return purpose === 'reset'
+    ? {
+        subjectPrefix: 'PiuApunts — Codi per canviar la contrasenya:',
+        badge: 'Recuperació del compte',
+        greeting: 'Hola',
+        intro: 'Introdueix aquest codi de 6 dígits per verificar la teva identitat i canviar la contrasenya a',
+        validity: 'Vàlid durant 15 minuts. No el comparteixis amb ningú.',
+        ignore: 'Si no has demanat restablir la contrasenya, pots ignorar aquest correu.',
+        footer: 'Enviat per PiuApunts · Plataforma educativa per a estudiants',
+        textIntro: 'El teu codi de PiuApunts per recuperar la contrasenya és:',
+      }
+    : {
+        subjectPrefix: 'PiuApunts — El teu codi de verificació:',
+        badge: 'Seguretat del compte',
+        greeting: 'Hola',
+        intro: 'Introdueix aquest codi de 6 dígits per confirmar el correu i activar el teu compte a',
+        validity: 'Vàlid durant 15 minuts. No el comparteixis amb ningú.',
+        ignore: 'Si no has intentat crear un compte a PiuApunts, pots ignorar aquest correu.',
+        footer: 'Enviat per PiuApunts · Plataforma educativa per a estudiants',
+        textIntro: 'El teu codi de verificació de PiuApunts és:',
+      };
+}
+
+function escapeHtml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function buildPiuApuntsCodeEmail(params: {
   code: string;
   recipientEmail: string;
   recipientName?: string;
-  logoUrl: string;
-}): string {
-  const safeName = (params.recipientName || params.recipientEmail.split('@')[0]).replace(/[<>&"]/g, '');
-  const safeEmail = params.recipientEmail.replace(/[<>&"]/g, '');
-  return `<!DOCTYPE html>
-<html lang="ca">
-<head><meta charset="utf-8"><title>PiuApunts — Verificació del compte</title></head>
-<body style="margin:0;padding:24px;background:#10141b;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#d6dee8;">
-  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background:#171d28;border:1px solid #2b3547;border-radius:14px;overflow:hidden;">
+  logoSrc: string;
+  language?: string;
+  purpose: CodePurpose;
+}): { subject: string; html: string; text: string } {
+  const copy = getEmailCopy(params.language || 'ca', params.purpose);
+  const safeName = escapeHtml(
+    (params.recipientName || params.recipientEmail.split('@')[0] || 'estudiant').slice(0, 80),
+  );
+  const safeEmail = escapeHtml(params.recipientEmail.slice(0, 160));
+  const safeLogo = escapeHtml(params.logoSrc);
+  const subject = `${copy.subjectPrefix} ${params.code}`;
+  const text = `${copy.greeting}, ${params.recipientName || params.recipientEmail.split('@')[0]}\n\n${copy.textIntro} ${params.code}\n\n${copy.validity}\n\n${copy.ignore}\n\n— PiuApunts`;
+
+  const html = `<!DOCTYPE html>
+<html lang="${escapeHtml((params.language || 'ca').slice(0, 2))}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>${escapeHtml(subject)}</title>
+</head>
+<body style="margin:0;padding:20px;background:#f3f5f9;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;color:#1e293b;">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:540px;margin:0 auto;background:#171d28;border:1px solid #2b3547;border-radius:16px;overflow:hidden;">
     <tr>
-      <td style="padding:20px 26px;background:linear-gradient(135deg,#1b2434 0%,#121822 100%);border-bottom:2px solid #F5C84C;">
+      <td style="padding:20px 26px;background:#1b2434;border-bottom:3px solid #F5C84C;">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
           <tr>
             <td style="vertical-align:middle;">
-              <img src="${params.logoUrl}" alt="PiuApunts" width="40" height="40" style="border-radius:10px;vertical-align:middle;border:1px solid #F5C84C;">
-              <span style="margin-left:12px;font-size:20px;font-weight:800;color:#ffffff;vertical-align:middle;letter-spacing:-0.02em;">PiuApunts</span>
+              <img src="${safeLogo}" alt="PiuApunts" width="42" height="42" style="border-radius:10px;vertical-align:middle;border:1px solid #F5C84C;display:inline-block;">
+              <span style="margin-left:12px;font-size:21px;font-weight:800;color:#ffffff;vertical-align:middle;letter-spacing:-0.02em;">PiuApunts</span>
             </td>
-            <td style="text-align:right;font-size:11px;font-weight:700;color:#F5C84C;text-transform:uppercase;letter-spacing:0.08em;">
-              Seguretat del compte
+            <td style="text-align:right;font-size:11px;font-weight:700;color:#F5C84C;text-transform:uppercase;letter-spacing:0.06em;">
+              ${escapeHtml(copy.badge)}
             </td>
           </tr>
         </table>
       </td>
     </tr>
     <tr>
-      <td style="padding:26px;">
-        <p style="margin:0 0 12px;font-size:16px;font-weight:700;color:#ffffff;">Hola, ${safeName}</p>
-        <p style="margin:0 0 18px;font-size:14px;line-height:1.55;color:#b4c0cf;">
-          Aquest és el codi de confirmació per activar el teu compte de <strong style="color:#ffffff;">PiuApunts</strong> associat a <span style="color:#66c0f4;">${safeEmail}</span>:
+      <td style="padding:28px 26px;background:#171d28;">
+        <p style="margin:0 0 12px;font-size:17px;font-weight:700;color:#ffffff;">${escapeHtml(copy.greeting)}, ${safeName}</p>
+        <p style="margin:0 0 20px;font-size:14px;line-height:1.6;color:#cbd5e1;">
+          ${escapeHtml(copy.intro)} <strong style="color:#ffffff;">PiuApunts</strong> (<span style="color:#7dd3fc;">${safeEmail}</span>):
         </p>
-        <div style="margin:20px 0;padding:18px;background:#0f141c;border:1px solid #303d52;border-radius:10px;text-align:center;">
-          <div style="font-size:34px;font-weight:800;letter-spacing:10px;color:#F5C84C;font-family:'JetBrains Mono',Consolas,monospace;">
-            ${params.code}
-          </div>
-          <p style="margin:8px 0 0;font-size:11px;color:#8292a6;">Vàlid durant 15 minuts · No el comparteixis amb ningú</p>
-        </div>
-        <p style="margin:0;font-size:12px;line-height:1.5;color:#7e8da1;">
-          Si no has intentat crear un compte o entrar a PiuApunts, pots ignorar aquest missatge tranquil·lament.
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+          <tr>
+            <td style="padding:20px 16px;background:#0f141c;border:1px solid #334155;border-radius:12px;text-align:center;">
+              <div style="font-size:36px;font-weight:800;letter-spacing:10px;color:#F5C84C;font-family:'JetBrains Mono',Consolas,'Courier New',monospace;padding-left:10px;">
+                ${escapeHtml(params.code)}
+              </div>
+              <p style="margin:10px 0 0;font-size:12px;color:#94a3b8;">${escapeHtml(copy.validity)}</p>
+            </td>
+          </tr>
+        </table>
+        <p style="margin:20px 0 0;font-size:12px;line-height:1.55;color:#94a3b8;">
+          ${escapeHtml(copy.ignore)}
         </p>
       </td>
     </tr>
     <tr>
-      <td style="padding:14px 26px;background:#121720;border-top:1px solid #242e3d;font-size:11px;color:#708094;">
-        Enviat per <strong style="color:#d6dee8;">PiuApunts</strong> · Plataforma educativa per a estudiants
+      <td style="padding:14px 26px;background:#121720;border-top:1px solid #242e3d;font-size:11px;color:#8292a6;">
+        ${escapeHtml(copy.footer)}
       </td>
     </tr>
   </table>
 </body>
 </html>`;
+  return { subject, html, text };
 }
 
-function signVerificationToken(email: string, code: string, expMs: number): string {
+function signCodeToken(email: string, code: string, purpose: CodePurpose, expMs: number): string {
   const normalized = email.trim().toLowerCase();
-  const payload = Buffer.from(JSON.stringify({ email: normalized, code, exp: expMs })).toString('base64url');
+  const payload = Buffer.from(
+    JSON.stringify({ email: normalized, code, purpose, exp: expMs }),
+  ).toString('base64url');
   const sig = crypto.createHmac('sha256', EMAIL_HMAC_SECRET).update(payload).digest('base64url');
   return `${payload}.${sig}`;
 }
 
-function verifyTokenAndCode(token: string, email: string, code: string): { ok: boolean; error?: string } {
+function verifyCodeToken(
+  token: string,
+  email: string,
+  code: string,
+  expectedPurpose: CodePurpose,
+): { ok: boolean; error?: string } {
   const parts = token.split('.');
   if (parts.length !== 2) return { ok: false, error: 'Token de verificació invàlid.' };
   const [payload, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', EMAIL_HMAC_SECRET).update(payload).digest('base64url');
-  if (sig.length !== expectedSig.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))) {
+  const expectedSig = crypto
+    .createHmac('sha256', EMAIL_HMAC_SECRET)
+    .update(payload)
+    .digest('base64url');
+  if (
+    sig.length !== expectedSig.length ||
+    !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(expectedSig))
+  ) {
     return { ok: false, error: 'Signatura del codi invàlida.' };
   }
   try {
     const decoded = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
       email: string;
       code: string;
+      purpose?: CodePurpose;
       exp: number;
     };
+    if ((decoded.purpose || 'verify') !== expectedPurpose) {
+      return { ok: false, error: 'Aquest codi no serveix per a aquesta operació.' };
+    }
     if (decoded.email !== email.trim().toLowerCase()) {
       return { ok: false, error: 'El correu no coincideix amb el codi enviat.' };
     }
     if (Date.now() > decoded.exp) {
       return { ok: false, error: 'El codi ha caducat. Demana’n un de nou.' };
     }
-    if (decoded.code !== code.trim()) {
+    const provided = code.trim();
+    const expectedCode = String(decoded.code || '');
+    if (
+      provided.length !== expectedCode.length ||
+      !crypto.timingSafeEqual(Buffer.from(provided), Buffer.from(expectedCode))
+    ) {
       return { ok: false, error: 'El codi introduït no és correcte.' };
     }
     return { ok: true };
@@ -1198,9 +1364,143 @@ function verifyTokenAndCode(token: string, email: string, code: string): { ok: b
   }
 }
 
+async function dispatchPiuApuntsCodeEmail(params: {
+  req: Request;
+  email: string;
+  fullName?: string;
+  language?: string;
+  purpose: CodePurpose;
+}): Promise<{
+  ok: boolean;
+  deliveryMode: 'email' | 'preview';
+  senderName: string;
+  challengeToken: string;
+  previewHtml?: string;
+  configHint?: 'missing_resend_key' | 'resend_rejected';
+  deliveryError?: string;
+}> {
+  const email = params.email.trim().toLowerCase();
+  const code = String(crypto.randomInt(100000, 1000000));
+  const expMs = Date.now() + 15 * 60 * 1000;
+  const challengeToken = signCodeToken(email, code, params.purpose, expMs);
+  const logoBase64 = getPiuLogoBase64();
+  const baseUrl =
+    process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
+      ? process.env.APP_URL.replace(/\/$/, '')
+      : `${params.req.protocol}://${params.req.get('host')}`;
+  const previewLogoSrc = logoBase64
+    ? `data:image/png;base64,${logoBase64}`
+    : `${baseUrl}/assets/aistudio/Estudia__avan_a_i_guanya_en_un_piu__4ad9aa75.png`;
+
+  const previewBuilt = buildPiuApuntsCodeEmail({
+    code,
+    recipientEmail: email,
+    recipientName: params.fullName,
+    logoSrc: previewLogoSrc,
+    language: params.language,
+    purpose: params.purpose,
+  });
+
+  if (!process.env.RESEND_API_KEY) {
+    return {
+      ok: true,
+      deliveryMode: 'preview',
+      senderName: 'PiuApunts',
+      challengeToken,
+      previewHtml: previewBuilt.html,
+      configHint: 'missing_resend_key',
+    };
+  }
+
+  const fromAddress = (process.env.EMAIL_FROM || 'PiuApunts <onboarding@resend.dev>').trim();
+  const normalizedFrom = fromAddress.includes('<') ? fromAddress : `PiuApunts <${fromAddress}>`;
+  const emailLogoSrc = logoBase64
+    ? 'cid:piuapunts-logo'
+    : `${baseUrl}/assets/aistudio/Estudia__avan_a_i_guanya_en_un_piu__4ad9aa75.png`;
+  const emailBuilt = buildPiuApuntsCodeEmail({
+    code,
+    recipientEmail: email,
+    recipientName: params.fullName,
+    logoSrc: emailLogoSrc,
+    language: params.language,
+    purpose: params.purpose,
+  });
+
+  try {
+    const mailBody: Record<string, unknown> = {
+      from: normalizedFrom,
+      to: [email],
+      subject: emailBuilt.subject,
+      html: emailBuilt.html,
+      text: emailBuilt.text,
+    };
+    if (logoBase64) {
+      mailBody.attachments = [
+        {
+          filename: 'piuapunts-logo.png',
+          content: logoBase64,
+          content_id: 'piuapunts-logo',
+        },
+      ];
+    }
+    const mailRes = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(mailBody),
+    });
+
+    if (mailRes.ok) {
+      return {
+        ok: true,
+        deliveryMode: 'email',
+        senderName: 'PiuApunts',
+        challengeToken,
+      };
+    }
+
+    const errJson = (await mailRes.json().catch(() => ({}))) as { message?: string };
+    const safeReason =
+      typeof errJson.message === 'string' && errJson.message.trim()
+        ? errJson.message.trim().slice(0, 220)
+        : `HTTP ${mailRes.status}`;
+    console.warn('Resend rejected email delivery:', mailRes.status, safeReason);
+    return {
+      ok: true,
+      deliveryMode: 'preview',
+      senderName: 'PiuApunts',
+      challengeToken,
+      previewHtml: previewBuilt.html,
+      configHint: 'resend_rejected',
+      deliveryError: safeReason,
+    };
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.slice(0, 180) : 'Error de connexió amb Resend';
+    console.warn('Resend network error:', msg);
+    return {
+      ok: true,
+      deliveryMode: 'preview',
+      senderName: 'PiuApunts',
+      challengeToken,
+      previewHtml: previewBuilt.html,
+      configHint: 'resend_rejected',
+      deliveryError: msg,
+    };
+  }
+}
+
 const sendCodeSchema = z.object({
   email: z.string().email().max(160),
   fullName: z.string().max(120).optional(),
+  language: z.string().max(12).optional(),
+});
+
+const verifyCodeSchema = z.object({
+  email: z.string().email().max(160),
+  code: z.string().min(6).max(8),
+  challengeToken: z.string().min(10).max(2000),
 });
 
 app.post('/api/auth/send-verification-code', async (req: Request, res: Response) => {
@@ -1209,65 +1509,20 @@ app.post('/api/auth/send-verification-code', async (req: Request, res: Response)
     res.status(400).json({ error: 'Introdueix un correu electrònic vàlid.' });
     return;
   }
-
   const email = parsed.data.email.trim().toLowerCase();
-  const code = String(crypto.randomInt(100000, 1000000));
-  const expMs = Date.now() + 15 * 60 * 1000;
-  const challengeToken = signVerificationToken(email, code, expMs);
-  const baseUrl =
-    process.env.APP_URL && process.env.APP_URL !== 'MY_APP_URL'
-      ? process.env.APP_URL.replace(/\/$/, '')
-      : `${req.protocol}://${req.get('host')}`;
-  const logoUrl = `${baseUrl}/assets/aistudio/Estudia__avan_a_i_guanya_en_un_piu__4ad9aa75.png`;
-  const html = buildSteamStyleEmailHtml({
-    code,
-    recipientEmail: email,
-    recipientName: parsed.data.fullName,
-    logoUrl,
-  });
-
-  if (process.env.RESEND_API_KEY) {
-    try {
-      const mailRes = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${process.env.RESEND_API_KEY}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: process.env.EMAIL_FROM || 'PiuApunts <onboarding@resend.dev>',
-          to: [email],
-          subject: `PiuApunts — El teu codi de verificació: ${code}`,
-          html,
-        }),
-      });
-      if (mailRes.ok) {
-        res.json({
-          ok: true,
-          deliveryMode: 'email',
-          senderName: 'PiuApunts',
-          challengeToken,
-        });
-        return;
-      }
-    } catch {
-      // Fallback to preview below if provider request fails
-    }
+  const limitKey = `send:verify:${email}:${req.ip || 'ip'}`;
+  if (!checkRateLimit(codeRequestBuckets, limitKey, CODE_REQUEST_MAX, CODE_REQUEST_WINDOW_MS)) {
+    res.status(429).json({ error: 'Has demanat massa codis seguits. Espera uns minuts.' });
+    return;
   }
-
-  res.json({
-    ok: true,
-    deliveryMode: 'preview',
-    senderName: 'PiuApunts',
-    challengeToken,
-    previewHtml: html,
+  const result = await dispatchPiuApuntsCodeEmail({
+    req,
+    email,
+    fullName: parsed.data.fullName,
+    language: parsed.data.language,
+    purpose: 'verify',
   });
-});
-
-const verifyCodeSchema = z.object({
-  email: z.string().email().max(160),
-  code: z.string().min(6).max(8),
-  challengeToken: z.string().min(10),
+  res.json(result);
 });
 
 app.post('/api/auth/verify-email-code', (req: Request, res: Response) => {
@@ -1276,16 +1531,62 @@ app.post('/api/auth/verify-email-code', (req: Request, res: Response) => {
     res.status(400).json({ error: 'Escriu els 6 dígits del codi de confirmació.' });
     return;
   }
-  const result = verifyTokenAndCode(
-    parsed.data.challengeToken,
-    parsed.data.email,
-    parsed.data.code,
-  );
+  const email = parsed.data.email.trim().toLowerCase();
+  const limitKey = `verify:email:${email}`;
+  if (!checkRateLimit(codeVerifyBuckets, limitKey, CODE_VERIFY_MAX_ATTEMPTS, CODE_REQUEST_WINDOW_MS)) {
+    res.status(429).json({ error: 'Massa intents fallits. Demana un codi nou.' });
+    return;
+  }
+  const result = verifyCodeToken(parsed.data.challengeToken, email, parsed.data.code, 'verify');
   if (!result.ok) {
     res.status(400).json({ error: result.error });
     return;
   }
-  res.json({ ok: true, verifiedEmail: parsed.data.email.trim().toLowerCase() });
+  codeVerifyBuckets.delete(limitKey);
+  res.json({ ok: true, verifiedEmail: email });
+});
+
+app.post('/api/auth/send-reset-code', async (req: Request, res: Response) => {
+  const parsed = sendCodeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Introdueix un correu electrònic vàlid.' });
+    return;
+  }
+  const email = parsed.data.email.trim().toLowerCase();
+  const limitKey = `send:reset:${email}:${req.ip || 'ip'}`;
+  if (!checkRateLimit(codeRequestBuckets, limitKey, CODE_REQUEST_MAX, CODE_REQUEST_WINDOW_MS)) {
+    res.status(429).json({ error: 'Has demanat massa codis seguits. Espera uns minuts.' });
+    return;
+  }
+  const result = await dispatchPiuApuntsCodeEmail({
+    req,
+    email,
+    fullName: parsed.data.fullName,
+    language: parsed.data.language,
+    purpose: 'reset',
+  });
+  res.json(result);
+});
+
+app.post('/api/auth/verify-reset-code', (req: Request, res: Response) => {
+  const parsed = verifyCodeSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Escriu els 6 dígits del codi de recuperació.' });
+    return;
+  }
+  const email = parsed.data.email.trim().toLowerCase();
+  const limitKey = `verify:reset:${email}`;
+  if (!checkRateLimit(codeVerifyBuckets, limitKey, CODE_VERIFY_MAX_ATTEMPTS, CODE_REQUEST_WINDOW_MS)) {
+    res.status(429).json({ error: 'Massa intents fallits. Demana un codi nou.' });
+    return;
+  }
+  const result = verifyCodeToken(parsed.data.challengeToken, email, parsed.data.code, 'reset');
+  if (!result.ok) {
+    res.status(400).json({ error: result.error });
+    return;
+  }
+  codeVerifyBuckets.delete(limitKey);
+  res.json({ ok: true, verifiedEmail: email });
 });
 
 async function startServer() {

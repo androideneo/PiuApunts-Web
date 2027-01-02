@@ -9,9 +9,11 @@ import {
   FileText,
   Flame,
   Lock,
+  Pause,
   Play,
   Sparkles,
   Square,
+  Store,
   Trophy,
 } from 'lucide-react';
 import { WEEKLY_ACTIVITY_SAMPLE } from '../../data/seedData';
@@ -37,10 +39,15 @@ interface HomeViewProps {
   events: CalendarEventItem[];
   challenges: ChallengeItem[];
   studySessionActive?: boolean;
+  studyPaused?: boolean;
   studySecondsRemaining?: number;
   studySessionTotalSec?: number;
+  dailyAccumulatedSec?: number;
   browserNotificationsEnabled?: boolean;
   onStartStudySession?: () => void;
+  onPauseStudySession?: () => void;
+  onResumeStudySession?: () => void;
+  onStopAndSaveStudySession?: () => void;
   onCancelStudySession?: () => void;
   onEnableBrowserNotifications?: () => Promise<void>;
   onNavigate: (section: NavSection) => void;
@@ -57,10 +64,15 @@ export function HomeView({
   events,
   challenges,
   studySessionActive = false,
+  studyPaused = false,
   studySecondsRemaining = 0,
   studySessionTotalSec = 0,
+  dailyAccumulatedSec = 0,
   browserNotificationsEnabled = false,
   onStartStudySession,
+  onPauseStudySession,
+  onResumeStudySession,
+  onStopAndSaveStudySession,
   onCancelStudySession,
   onEnableBrowserNotifications,
   onNavigate,
@@ -114,10 +126,14 @@ export function HomeView({
     return `${Number(parts[2])} ${months[mIdx]}`;
   };
 
+  const goalTotalSec = Math.max(60, targetMinutes * 60);
+  const currentElapsedSec = studySessionActive
+    ? Math.max(dailyAccumulatedSec, goalTotalSec - studySecondsRemaining)
+    : dailyAccumulatedSec;
   const focusPct =
     studySessionActive && studySessionTotalSec > 0
       ? Math.min(100, Math.round(((studySessionTotalSec - studySecondsRemaining) / studySessionTotalSec) * 100))
-      : 0;
+      : Math.min(100, Math.round((currentElapsedSec / goalTotalSec) * 100));
 
   return (
     <div className="space-y-6 piu-enter">
@@ -127,13 +143,14 @@ export function HomeView({
           <div className="flex items-center gap-4 sm:gap-5 min-w-0">
             <MascotAvatar
               mascotId={profile.mascotId}
-              variant="happy"
+              variant={studiedToday ? 'celebrating' : 'happy'}
               tint={profile.mascotTint}
               blendColor={profile.mascotBlendColor}
               blendStrength={profile.mascotBlendStrength}
               accessory={profile.mascotAccessory}
               size={84}
               floating
+              interactiveSound
               alt={`Avatar ${profile.mascotName}`}
             />
             <div className="min-w-0">
@@ -226,12 +243,13 @@ export function HomeView({
         {/* Left 2 columns */}
         <div className="xl:col-span-2 space-y-6">
           {/* Quick access */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-3">
             {[
               { id: 'apunts' as NavSection, label: 'Pujar apunts', icon: FileText, color: 'text-[#2563EB]' },
-              { id: 'estudi-ia' as NavSection, label: 'Fer un resum', icon: Sparkles, color: 'text-[#D97706]' },
-              { id: 'tasques' as NavSection, label: 'Gestionar tasques', icon: ClipboardList, color: 'text-[#55B8A7]' },
-              { id: 'calendari' as NavSection, label: 'Veure calendari', icon: Calendar, color: 'text-[#7C3AED]' },
+              { id: 'estudi-ia' as NavSection, label: 'Estudi i Mapes IA', icon: Sparkles, color: 'text-[#D97706]' },
+              { id: 'tasques' as NavSection, label: 'Tasques', icon: ClipboardList, color: 'text-[#55B8A7]' },
+              { id: 'calendari' as NavSection, label: 'Calendari', icon: Calendar, color: 'text-[#7C3AED]' },
+              { id: 'plans' as NavSection, label: 'Botiga', icon: Store, color: 'text-[#EC4899]' },
             ].map((action) => {
               const Icon = action.icon;
               return (
@@ -464,6 +482,9 @@ export function HomeView({
                   <p className="text-3xl font-extrabold text-[var(--piu-navy)] font-mono tabular-nums">
                     {formatMmSs(studySecondsRemaining)}
                   </p>
+                  <p className="text-[11px] font-semibold text-[#55B8A7] mt-1 tabular-nums">
+                    {studyPaused ? 'En pausa · ' : ''}Acumulat avui: {formatMmSs(currentElapsedSec)} / {targetMinutes}:00
+                  </p>
                   <div className="mt-2.5 h-2 rounded-full bg-[var(--piu-surface-muted)] overflow-hidden">
                     <div
                       className="h-full bg-[#55B8A7] transition-all duration-500"
@@ -472,25 +493,37 @@ export function HomeView({
                   </div>
                   <p className="text-[11px] text-[var(--piu-text-muted)] mt-2 flex items-center justify-center gap-1">
                     <Lock className="w-3 h-3 text-[#D97706]" />
-                    Xats, botiga de mascotes i distraccions bloquejats mentre estudies
+                    El temps es guarda encara que aturis la sessió
                   </p>
                 </div>
 
                 <div className="flex flex-wrap gap-2">
+                  {studyPaused ? (
+                    <button
+                      type="button"
+                      onClick={() => onResumeStudySession?.()}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-xs py-2.5 px-3 cursor-pointer"
+                    >
+                      <Play className="w-3.5 h-3.5 fill-current" />
+                      Reprèn
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => onPauseStudySession?.()}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-xs py-2.5 px-3 cursor-pointer"
+                    >
+                      <Pause className="w-3.5 h-3.5" />
+                      Pausa
+                    </button>
+                  )}
                   <button
                     type="button"
-                    onClick={() => onNavigate('estudi-ia')}
-                    className="flex-1 rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-xs py-2.5 px-3 cursor-pointer"
-                  >
-                    Obrir Estudi IA
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onCancelStudySession?.()}
+                    onClick={() => (onStopAndSaveStudySession || onCancelStudySession)?.()}
                     className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface)] text-xs font-semibold text-red-600 dark:text-red-400 px-3 py-2.5 cursor-pointer"
                   >
                     <Square className="w-3.5 h-3.5" />
-                    Aturar
+                    Atura i desa
                   </button>
                 </div>
               </div>
@@ -499,10 +532,20 @@ export function HomeView({
                 <h3 className="text-base font-bold text-[var(--piu-navy)]">
                   {studiedToday
                     ? 'Objectiu d’avui completat 🔥'
-                    : `Estudia ${targetMinutes} min per sumar +1 ratxa i +15 pts`}
+                    : dailyAccumulatedSec > 0
+                      ? `Continua des de ${formatMmSs(dailyAccumulatedSec)} (${targetMinutes} min)`
+                      : `Estudia ${targetMinutes} min per sumar +1 ratxa i +15 pts`}
                 </h3>
+                {!studiedToday && dailyAccumulatedSec > 0 && (
+                  <div className="mt-2 h-2 rounded-full bg-[var(--piu-surface)] overflow-hidden">
+                    <div
+                      className="h-full bg-[#55B8A7] transition-all duration-300"
+                      style={{ width: `${focusPct}%` }}
+                    />
+                  </div>
+                )}
                 <p className="text-xs text-[var(--piu-text-muted)] mt-1.5 leading-relaxed">
-                  Mentre corri el temps pots usar Estudi IA, Apunts, Tasques o els teus llibres, però les distraccions (Comunicació, Configuració i Botiga) quedaran bloquejades.
+                  Els minuts d&apos;estudi s&apos;acumulen durant tot el dia i no es perden si pauses o pares la sessió.
                 </p>
 
                 {!browserNotificationsEnabled && onEnableBrowserNotifications && (
@@ -522,7 +565,11 @@ export function HomeView({
                   className="mt-3 w-full inline-flex items-center justify-center gap-2 rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-sm py-2.5 px-4 hover:opacity-95 cursor-pointer"
                 >
                   <Play className="w-4 h-4 fill-current" />
-                  {studiedToday ? 'Fer una sessió extra' : "Comença sessió d'estudi"}
+                  {studiedToday
+                    ? 'Fer una sessió extra'
+                    : dailyAccumulatedSec > 0
+                      ? `Continua sessió (${formatMmSs(Math.max(0, goalTotalSec - dailyAccumulatedSec))} restants)`
+                      : "Comença sessió d'estudi"}
                 </button>
               </div>
             )}

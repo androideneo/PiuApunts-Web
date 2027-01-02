@@ -8,6 +8,18 @@ export interface MascotDefinition {
   specialty: string;
   cost: number;
   src: string;
+  animations?: {
+    happy?: string;
+    thinking?: string;
+    celebrating?: string;
+    writing?: string;
+  };
+  sounds?: {
+    tap?: string;
+    happy?: string;
+    thinking?: string;
+    celebrate?: string;
+  };
   hasWhiteBackground: boolean;
   accentColor: string;
   catchphrase: Record<AppLanguage, string>;
@@ -27,6 +39,18 @@ export const MASCOT_CATALOG: MascotDefinition[] = [
     specialty: 'Organització diària i ratxes',
     cost: 100,
     src: '/assets/aistudio/chickstatic_dd7aad42.png',
+    animations: {
+      happy: '/assets/aistudio/chick1_b70f4dc0.gif',
+      thinking: '/assets/aistudio/chick2_b879eb42.gif',
+      celebrating: '/assets/aistudio/chick3_cb5229ac.gif',
+      writing: '/assets/aistudio/chick1_b70f4dc0.gif',
+    },
+    sounds: {
+      tap: '/assets/aistudio/nikin-short-chick-sound-171389_47053f71.mp3',
+      happy: '/assets/aistudio/nikin-short-chick-sound-171389_47053f71.mp3',
+      thinking: '/assets/aistudio/wings_of_freedom-chick-sound-462875_1aeb5d3e.mp3',
+      celebrate: '/assets/aistudio/digitalstore07-chicken-430403_f1539241.mp3',
+    },
     hasWhiteBackground: true,
     accentColor: '#F5C84C',
     catchphrase: {
@@ -54,6 +78,13 @@ export const MASCOT_CATALOG: MascotDefinition[] = [
     specialty: 'Repàs d’exàmens i correccions',
     cost: 500,
     src: '/assets/aistudio/Borradog_8aea0715.png',
+    // Borradog visuals/animations intentionally left untouched as requested.
+    sounds: {
+      tap: '/assets/aistudio/dragon-studio-free-dog-bark-419014_e891f4f7.mp3',
+      happy: '/assets/aistudio/dragon-studio-free-dog-bark-419014_e891f4f7.mp3',
+      thinking: '/assets/aistudio/chakong-foley-dog-panting-breath-walk-sound-chakongaudio-182159_e64a67f2.mp3',
+      celebrate: '/assets/aistudio/dragon-studio-free-dog-bark-419014_e891f4f7.mp3',
+    },
     hasWhiteBackground: true,
     accentColor: '#D97706',
     catchphrase: {
@@ -81,6 +112,18 @@ export const MASCOT_CATALOG: MascotDefinition[] = [
     specialty: 'Mapes conceptuals i esquemes',
     cost: 750,
     src: '/assets/aistudio/Waka_Paint_17116223.png',
+    animations: {
+      happy: '/assets/aistudio/3620518546555782_a686f869.gif',
+      thinking: '/assets/aistudio/3620517590872407_24911386.gif',
+      celebrating: '/assets/aistudio/3620519155828583_0908741d.gif',
+      writing: '/assets/aistudio/3620518308997020_021a5765.gif',
+    },
+    sounds: {
+      tap: '/assets/aistudio/yuliana-yurukova-bird-333090_9388e381.mp3',
+      happy: '/assets/aistudio/yuliana-yurukova-bird-333090_9388e381.mp3',
+      thinking: '/assets/aistudio/yuliana-yurukova-bird-333090_9388e381.mp3',
+      celebrate: '/assets/aistudio/yuliana-yurukova-bird-333090_9388e381.mp3',
+    },
     hasWhiteBackground: true,
     accentColor: '#22C55E',
     catchphrase: {
@@ -108,6 +151,18 @@ export const MASCOT_CATALOG: MascotDefinition[] = [
     specialty: 'Llengües, redaccions i resums',
     cost: 1000,
     src: '/assets/aistudio/PlumaGrafica_d49e6d09.png',
+    animations: {
+      happy: '/assets/aistudio/3620515289831306_db90e8a0.gif',
+      thinking: '/assets/aistudio/3620505503368443_eac3ff1b.gif',
+      celebrating: '/assets/aistudio/3620506931386869_3dc6e20a.gif',
+      writing: '/assets/aistudio/3620506262354219_22063bd4.gif',
+    },
+    sounds: {
+      tap: '/assets/aistudio/yuliana-yurukova-bird-333090_9388e381.mp3',
+      happy: '/assets/aistudio/yuliana-yurukova-bird-333090_9388e381.mp3',
+      thinking: '/assets/aistudio/yuliana-yurukova-bird-333090_9388e381.mp3',
+      celebrate: '/assets/aistudio/yuliana-yurukova-bird-333090_9388e381.mp3',
+    },
     hasWhiteBackground: true,
     accentColor: '#EAB308',
     catchphrase: {
@@ -135,6 +190,18 @@ export const MASCOT_CATALOG: MascotDefinition[] = [
     specialty: 'Matemàtiques, ciències i tecnologia',
     cost: 5000,
     src: '/assets/aistudio/GATIA_7cf3c5d4.png',
+    animations: {
+      happy: '/assets/aistudio/3620502905128933_730402f2.gif',
+      thinking: '/assets/aistudio/3620502905128933_730402f2.gif',
+      celebrating: '/assets/aistudio/3620502905128933_730402f2.gif',
+      writing: '/assets/aistudio/3620502905128933_730402f2.gif',
+    },
+    sounds: {
+      tap: '/assets/aistudio/stu9-cute-cat-352656_a35a80e5.mp3',
+      happy: '/assets/aistudio/stu9-cute-cat-352656_a35a80e5.mp3',
+      thinking: '/assets/aistudio/dragon-studio-cat-meow-401729_1afdaec4.mp3',
+      celebrate: '/assets/aistudio/dragon-studio-cat-meow-401729_1afdaec4.mp3',
+    },
     hasWhiteBackground: true,
     accentColor: '#38BDF8',
     catchphrase: {

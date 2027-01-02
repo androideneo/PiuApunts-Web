@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { getMascotDef, tintLegacyToBlendHex } from '../data/mascots';
-import { MASCOT_ASSETS } from '../data/seedData';
 import type { MascotAccessory, MascotId, MascotTint, MascotVariant } from '../types/piu';
 import { applyImageBlendToRgb } from '../utils/gamification';
+import { playMascotSound } from '../utils/soundManager';
 
 interface MascotAvatarProps {
   mascotId?: MascotId;
@@ -16,6 +16,7 @@ interface MascotAvatarProps {
   alt?: string;
   floating?: boolean;
   roundedClassName?: string;
+  interactiveSound?: boolean;
 }
 
 // In-memory sprite cache so flood-fill cutout + image_blend multiply runs only once per asset/color
@@ -94,7 +95,6 @@ function removeExteriorWhiteBackground(imgData: ImageData): ImageData {
     pushIfBg(x, y - 1);
   }
 
-  // Soft anti-alias edge pass (1px halo fade on semi-white pixels touching transparency)
   for (let y = 1; y < height - 1; y++) {
     for (let x = 1; x < width - 1; x++) {
       const idx = y * width + x;
@@ -164,7 +164,6 @@ function renderImageBlendDataUrl(baseData: ImageData, blendHex: string, strength
   const out = new ImageData(new Uint8ClampedArray(baseData.data), baseData.width, baseData.height);
   const d = out.data;
 
-  // Apply real GameMaker-style multiplicative image_blend only on non-transparent pixels
   if (!(br === 255 && bg === 255 && bb === 255) && strength > 0) {
     for (let i = 0; i < d.length; i += 4) {
       if (d[i + 3] === 0) continue;
@@ -190,23 +189,29 @@ export function MascotAvatar({
   alt,
   floating = false,
   roundedClassName = 'rounded-xl',
+  interactiveSound = false,
 }: MascotAvatarProps) {
+  const [tapBounce, setTapBounce] = useState(false);
   const def = getMascotDef(mascotId);
   const resolvedBlendHex = (blendColor || tintLegacyToBlendHex(tint) || '#FFFFFF').toUpperCase();
   const isNeutralBlend = resolvedBlendHex === '#FFFFFF' || blendStrength <= 0;
 
-  // Only Piu uses the legacy animated GIFs when happy/thinking/celebrating and no custom blend is active
-  const usePiuGif =
-    def !== null &&
-    def.id === 'piu' &&
-    isNeutralBlend &&
-    (variant === 'happy' || variant === 'thinking' || variant === 'celebrating');
+  // Use animated GIF for mascots that define animations (Borradog has none, kept untouched)
+  const gifVariantKey =
+    variant === 'happy' || variant === 'thinking' || variant === 'celebrating' || variant === 'writing'
+      ? variant
+      : null;
+  const animatedGifUrl =
+    def && def.animations && gifVariantKey
+      ? def.animations[gifVariantKey] || def.animations.happy || null
+      : null;
+  const useAnimatedGif = Boolean(animatedGifUrl && isNeutralBlend);
 
   const sourceForCanvas = def?.src || '';
   const cacheKey = `${sourceForCanvas}|${def?.hasWhiteBackground ? '1' : '0'}|${resolvedBlendHex}|${blendStrength}`;
   const [renderedSrc, setRenderedSrc] = useState<string | null>(() => {
     if (!def) return null;
-    if (usePiuGif) return MASCOT_ASSETS[variant] || def.src;
+    if (useAnimatedGif && animatedGifUrl) return animatedGifUrl;
     return blendedUrlCache.get(cacheKey) || null;
   });
 
@@ -215,8 +220,8 @@ export function MascotAvatar({
       setRenderedSrc(null);
       return;
     }
-    if (usePiuGif) {
-      setRenderedSrc(MASCOT_ASSETS[variant] || def.src);
+    if (useAnimatedGif && animatedGifUrl) {
+      setRenderedSrc(animatedGifUrl);
       return;
     }
     const existing = blendedUrlCache.get(cacheKey);
@@ -237,7 +242,7 @@ export function MascotAvatar({
     return () => {
       cancelled = true;
     };
-  }, [def, usePiuGif, variant, sourceForCanvas, resolvedBlendHex, blendStrength, cacheKey]);
+  }, [def, useAnimatedGif, animatedGifUrl, sourceForCanvas, resolvedBlendHex, blendStrength, cacheKey]);
 
   if (!def) {
     return (
@@ -249,17 +254,15 @@ export function MascotAvatar({
       >
         <svg viewBox="0 0 64 64" className="w-[74%] h-[74%] translate-y-[8%]" aria-hidden="true">
           <circle cx="32" cy="22" r="12.5" fill="currentColor" />
-          <path
-            d="M10 58c0-11.5 9.8-19 22-19s22 7.5 22 19z"
-            fill="currentColor"
-          />
+          <path d="M10 58c0-11.5 9.8-19 22-19s22 7.5 22 19z" fill="currentColor" />
         </svg>
       </div>
     );
   }
 
-  const animClass =
-    variant === 'writing'
+  const animClass = tapBounce
+    ? 'piu-mascot-celebrate'
+    : variant === 'writing'
       ? 'piu-mascot-write'
       : variant === 'celebrating'
         ? 'piu-mascot-celebrate'
@@ -272,13 +275,34 @@ export function MascotAvatar({
   const fallbackBlendFilter = !renderedSrc && !isNeutralBlend ? 'saturate(1.15)' : 'none';
   const showBadge = accessory !== 'cap' && size >= 40;
 
+  const handleTap = () => {
+    if (!interactiveSound) return;
+    playMascotSound(def.id, variant === 'static' ? 'tap' : variant);
+    setTapBounce(true);
+    window.setTimeout(() => setTapBounce(false), 620);
+  };
+
   return (
     <div
+      role={interactiveSound ? 'button' : undefined}
+      tabIndex={interactiveSound ? 0 : undefined}
+      title={interactiveSound ? `Toca per escoltar ${def.name}` : undefined}
+      onClick={interactiveSound ? handleTap : undefined}
+      onKeyDown={
+        interactiveSound
+          ? (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                handleTap();
+              }
+            }
+          : undefined
+      }
       className={`relative inline-flex items-center justify-center shrink-0 select-none ${
-        usePiuGif
+        useAnimatedGif
           ? `${roundedClassName} bg-[#FFFDF7] dark:bg-[#FDF6DE] p-1 border border-[var(--piu-border)] dark:border-white/15 shadow-xs`
           : ''
-      } ${animClass} ${className}`}
+      } ${interactiveSound ? 'cursor-pointer active:scale-95 transition-transform' : ''} ${animClass} ${className}`}
       style={{ width: size, height: size }}
     >
       <img
@@ -286,7 +310,7 @@ export function MascotAvatar({
         alt={alt || `Mascota ${def.name} de PiuApunts`}
         referrerPolicy="no-referrer"
         className={`w-full h-full object-contain ${
-          usePiuGif
+          useAnimatedGif
             ? `${roundedClassName} mix-blend-multiply`
             : `${roundedClassName} ${!renderedSrc && def.hasWhiteBackground ? 'mix-blend-multiply dark:mix-blend-normal' : ''}`
         }`}

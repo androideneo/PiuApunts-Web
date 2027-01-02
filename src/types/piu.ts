@@ -72,7 +72,11 @@ export interface UserProfile {
   customTopicsMap?: Record<string, CustomSubjectTopic[]>;
   streak: number;
   dailyStudyMinutes?: number;
+  dailyStudyAccumulatedSec?: number;
+  dailyStudyAccumulatedDate?: string;
   completedStreakDates?: string[];
+  frozenStreakDates?: string[];
+  streakFreezeDaysUsed?: number;
   points: number;
   spendablePoints?: number;
   streakFreezes?: number;
@@ -258,6 +262,9 @@ export interface ChatMessage {
   attachment?: ChatAttachment;
   challengeUrl?: string;
   challengeTitle?: string;
+  replyToId?: string;
+  replyToText?: string;
+  replyToSender?: string;
 }
 
 export interface ConversationThread {
@@ -321,6 +328,11 @@ export interface AppSettings {
   notifyChallenges: boolean;
   notifyAiComplete?: boolean;
   browserNotifications?: boolean;
+  soundMuted?: boolean;
+  soundVolume?: number;
+  petSoundsEnabled?: boolean;
+  notificationSoundsEnabled?: boolean;
+  uiSoundsEnabled?: boolean;
   androidDownloadUrl: string;
 }
 
@@ -369,6 +381,14 @@ export interface ConceptMapDocument {
   title: string;
   nodes: ConceptMapNode[];
   edges: ConceptMapEdge[];
+}
+
+export interface SavedConceptMap extends ConceptMapDocument {
+  id: string;
+  subjectId: string;
+  topic?: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AiBackgroundJob {

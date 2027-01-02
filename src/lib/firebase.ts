@@ -2,17 +2,18 @@ import { initializeApp } from 'firebase/app';
 import {
   EmailAuthProvider,
   GoogleAuthProvider,
+  confirmPasswordReset,
   createUserWithEmailAndPassword,
   getAuth,
   linkWithCredential,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
-  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
   updatePassword,
+  verifyPasswordResetCode,
   type User,
 } from 'firebase/auth';
 import {
@@ -39,7 +40,9 @@ import type {
   MascotAccessory,
   MascotId,
   MascotTint,
+  NotificationItem,
   PlanId,
+  SavedConceptMap,
   ShareableChallenge,
   StudyNote,
   StudyTask,
@@ -63,6 +66,7 @@ const app = initializeApp(SHARED_FIREBASE_CONFIG);
 export const db = getFirestore(app, SHARED_FIREBASE_CONFIG.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
   CREATE = 'create',
@@ -146,14 +150,30 @@ export function mapAuthErrorMessage(error: unknown): string {
     typeof error === 'object' && error !== null && 'code' in error
       ? String((error as { code?: unknown }).code || '')
       : '';
+  const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
   switch (code) {
+    case 'auth/unauthorized-domain':
+      return currentHost
+        ? `Aquest domini (${currentHost}) no està autoritzat a Firebase Auth. Afegeix-lo a Firebase Console → Authentication → Settings → Authorized domains (projecte ${SHARED_FIREBASE_CONFIG.projectId}).`
+        : `Aquest domini no està autoritzat a Firebase Console (projecte ${SHARED_FIREBASE_CONFIG.projectId}).`;
+    case 'auth/popup-blocked':
+      return 'El navegador ha bloquejat la finestra emergent de Google. Permet les finestres emergents (pop-ups) per a aquesta pàgina i torna-ho a provar.';
+    case 'auth/popup-closed-by-user':
+      return "S'ha tancat la finestra d'inici de sessió de Google abans d'acabar.";
+    case 'auth/cancelled-popup-request':
+      return "Hi ha una altra finestra de Google oberta. Tanca-la i torna-ho a provar.";
+    case 'auth/account-exists-with-different-credential':
+      return 'Aquest correu ja existeix amb un altre mètode d’accés. Prova d’entrar amb el correu i contrasenya.';
+    case 'auth/configuration-not-found':
+    case 'auth/invalid-api-key':
+      return `Configuració d'autenticació no trobada al projecte ${SHARED_FIREBASE_CONFIG.projectId}. Revisa Google Sign-In a Firebase Console.`;
     case 'auth/invalid-credential':
     case 'auth/wrong-password':
       return 'La contrasenya actual o les credencials no són correctes.';
     case 'auth/user-not-found':
       return "No s'ha trobat cap compte de PiuApunts amb aquest correu.";
     case 'auth/email-already-in-use':
-      return 'Ja existeix un compte registrat amb aquest correu.';
+      return 'Ja existeix un compte registrat amb aquest correu. Inicia sessió o recupera la contrasenya.';
     case 'auth/weak-password':
       return 'La contrasenya ha de tenir almenys 8 caràcters.';
     case 'auth/invalid-email':
@@ -165,7 +185,10 @@ export function mapAuthErrorMessage(error: unknown): string {
     case 'auth/provider-already-linked':
       return 'Aquest compte ja té una contrasenya vinculada.';
     case 'auth/operation-not-allowed':
-      return "L'accés amb correu i contrasenya no està activat encara a Firebase Console (Authentication → Sign-in method).";
+      return "Aquest mètode d'accés no està activat encara a Firebase Console (Authentication → Sign-in method).";
+    case 'auth/expired-action-code':
+    case 'auth/invalid-action-code':
+      return 'Aquest codi o enllaç ha caducat o ja s’ha utilitzat.';
     case 'auth/network-request-failed':
       return 'No hi ha connexió amb el servidor d’autenticació.';
     default:
@@ -179,12 +202,16 @@ export async function signInWithEmail(email: string, password: string) {
   return signInWithEmailAndPassword(auth, email.trim(), password);
 }
 
-export async function registerWithEmail(email: string, password: string, sendLinkFallback = false) {
-  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password);
-  if (sendLinkFallback) {
-    await sendEmailVerification(cred.user).catch(() => {});
-  }
-  return cred;
+export async function registerWithEmail(email: string, password: string) {
+  return createUserWithEmailAndPassword(auth, email.trim(), password);
+}
+
+export async function verifyFirebaseResetCode(oobCode: string): Promise<string> {
+  return verifyPasswordResetCode(auth, oobCode);
+}
+
+export async function confirmFirebaseResetPassword(oobCode: string, newPassword: string): Promise<void> {
+  return confirmPasswordReset(auth, oobCode, newPassword);
 }
 
 export async function signInOrProvisionSaviAccount(
@@ -377,9 +404,18 @@ function mapRawProfileDoc(data: Record<string, unknown>): Partial<UserProfile> {
   if (streak !== undefined) out.streak = Math.max(0, Math.floor(streak));
   const studyMin = readFirstNumber(data, ['dailyStudyMinutes']);
   if (studyMin !== undefined) out.dailyStudyMinutes = Math.max(5, Math.min(240, Math.floor(studyMin)));
+  const accSec = readFirstNumber(data, ['dailyStudyAccumulatedSec']);
+  if (accSec !== undefined) out.dailyStudyAccumulatedSec = Math.max(0, Math.min(86400, Math.floor(accSec)));
+  const accDate = readFirstString(data, ['dailyStudyAccumulatedDate']);
+  if (accDate) out.dailyStudyAccumulatedDate = accDate;
   if (Array.isArray(data.completedStreakDates)) {
     out.completedStreakDates = data.completedStreakDates.map(String).slice(0, 400);
   }
+  if (Array.isArray(data.frozenStreakDates)) {
+    out.frozenStreakDates = data.frozenStreakDates.map(String).slice(0, 400);
+  }
+  const freezeDaysUsed = readFirstNumber(data, ['streakFreezeDaysUsed']);
+  if (freezeDaysUsed !== undefined) out.streakFreezeDaysUsed = Math.max(0, Math.floor(freezeDaysUsed));
   if (points !== undefined) out.points = Math.max(0, Math.floor(points));
   if (rawPlan && VALID_PLANS.has(rawPlan as PlanId)) {
     out.planId = rawPlan as PlanId;
@@ -407,7 +443,7 @@ function mapRawProfileDoc(data: Record<string, unknown>): Partial<UserProfile> {
   const spendable = readFirstNumber(data, ['spendablePoints']);
   if (spendable !== undefined) out.spendablePoints = Math.max(0, Math.floor(spendable));
   const freezes = readFirstNumber(data, ['streakFreezes']);
-  if (freezes !== undefined) out.streakFreezes = Math.max(0, Math.min(3, Math.floor(freezes)));
+  if (freezes !== undefined) out.streakFreezes = Math.max(0, Math.min(15, Math.floor(freezes)));
   const lastClaim = readFirstString(data, ['lastDailyClaimDate']);
   if (lastClaim) out.lastDailyClaimDate = lastClaim;
   if (typeof data.emailCodeVerified === 'boolean') out.emailCodeVerified = data.emailCodeVerified;
@@ -484,10 +520,16 @@ export async function syncProfileToCloud(uid: string, profile: UserProfile): Pro
         customTopicsMap: profile.customTopicsMap || {},
         streak: safeStreak,
         dailyStudyMinutes: Math.max(5, Math.min(240, Math.floor(profile.dailyStudyMinutes || 25))),
+        dailyStudyAccumulatedSec: Math.max(0, Math.min(86400, Math.floor(profile.dailyStudyAccumulatedSec || 0))),
+        dailyStudyAccumulatedDate: profile.dailyStudyAccumulatedDate || '',
         completedStreakDates: Array.isArray(profile.completedStreakDates)
           ? profile.completedStreakDates.slice(-365)
           : [],
-        streakFreezes: Math.max(0, Math.min(3, Math.floor(profile.streakFreezes || 0))),
+        frozenStreakDates: Array.isArray(profile.frozenStreakDates)
+          ? profile.frozenStreakDates.slice(-365)
+          : [],
+        streakFreezeDaysUsed: Math.max(0, Math.floor(profile.streakFreezeDaysUsed || 0)),
+        streakFreezes: Math.max(0, Math.min(15, Math.floor(profile.streakFreezes || 0))),
         points: safePoints,
         spendablePoints: Math.max(
           0,
@@ -1179,6 +1221,9 @@ export async function sendDirectChatMessageToCloud(params: {
         createdAtMs: params.message.createdAtMs || Date.now(),
         challengeUrl: params.message.challengeUrl || '',
         challengeTitle: params.message.challengeTitle || '',
+        replyToId: params.message.replyToId || '',
+        replyToText: params.message.replyToText || '',
+        replyToSender: params.message.replyToSender || '',
         attachment: params.message.attachment || null,
         createdAt: serverTimestamp(),
       },
@@ -1200,7 +1245,7 @@ export function subscribeDirectChatMessages(
   const normalizedMe = myEmail.trim().toLowerCase();
   try {
     const colRef = collection(db, 'chats', safeId, 'messages');
-    const q = query(colRef, limit(100));
+    const q = query(colRef, limit(120));
     return onSnapshot(
       q,
       (snap) => {
@@ -1219,6 +1264,9 @@ export function subscribeDirectChatMessages(
               status: 'read' as const,
               challengeUrl: data.challengeUrl ? String(data.challengeUrl) : undefined,
               challengeTitle: data.challengeTitle ? String(data.challengeTitle) : undefined,
+              replyToId: data.replyToId ? String(data.replyToId) : undefined,
+              replyToText: data.replyToText ? String(data.replyToText) : undefined,
+              replyToSender: data.replyToSender ? String(data.replyToSender) : undefined,
               attachment:
                 data.attachment && typeof data.attachment === 'object'
                   ? (data.attachment as ChatMessage['attachment'])
@@ -1236,4 +1284,310 @@ export function subscribeDirectChatMessages(
     return () => {};
   }
 }
+
+export interface DirectChatSummary {
+  id: string;
+  peerEmail: string;
+  lastMessage: string;
+  lastSenderEmail: string;
+  updatedAtIso: string;
+}
+
+export function subscribeMyDirectChats(
+  myEmail: string,
+  onChats: (chats: DirectChatSummary[]) => void,
+): () => void {
+  const normalizedMe = myEmail.trim().toLowerCase();
+  if (!normalizedMe) return () => {};
+  try {
+    const q = query(
+      collection(db, 'chats'),
+      where('participants', 'array-contains', normalizedMe),
+      limit(60),
+    );
+    return onSnapshot(
+      q,
+      (snap) => {
+        const rows: DirectChatSummary[] = snap.docs
+          .map((d) => {
+            const data = d.data() as Record<string, unknown>;
+            const parts = Array.isArray(data.participants)
+              ? data.participants.map((p) => String(p).trim().toLowerCase())
+              : [];
+            const peerEmail = parts.find((p) => p && p !== normalizedMe) || '';
+            return {
+              id: d.id,
+              peerEmail,
+              lastMessage: String(data.lastMessage || ''),
+              lastSenderEmail: String(data.lastSenderEmail || '').trim().toLowerCase(),
+              updatedAtIso: toIsoString(data.updatedAt),
+            };
+          })
+          .filter((r) => Boolean(r.peerEmail));
+        onChats(rows);
+      },
+      (err) => {
+        logOptionalSyncWarning(OperationType.LIST, 'chats', err);
+      },
+    );
+  } catch {
+    return () => {};
+  }
+}
+
+// --- Real-time Profile Sync (Web ↔ Android) ---
+export function subscribeCloudProfile(
+  uid: string,
+  onProfile: (profile: Partial<UserProfile>) => void,
+): () => void {
+  if (!uid) return () => {};
+  try {
+    return onSnapshot(
+      doc(db, 'users', uid),
+      (snap) => {
+        if (!snap.exists()) return;
+        const parsed = mapRawProfileDoc(snap.data() as Record<string, unknown>);
+        onProfile(parsed);
+      },
+      (err) => {
+        logOptionalSyncWarning(OperationType.GET, `users/${uid}`, err);
+      },
+    );
+  } catch {
+    return () => {};
+  }
+}
+
+// --- Shared Challenges Real-Time Sync & Delete ---
+function mapChallengeDoc(chId: string, d: Record<string, unknown>): ShareableChallenge | null {
+  if (!Array.isArray(d.questions) || d.questions.length === 0) return null;
+  return {
+    id: chId,
+    title: String(d.title || 'Repte de PiuApunts'),
+    subjectId: String(d.subjectId || 'matematiques'),
+    subjectName: String(d.subjectName || 'Matemàtiques'),
+    topic: String(d.topic || 'General'),
+    creatorName: String(d.creatorName || 'Estudiant'),
+    creatorEmail: String(d.creatorEmail || ''),
+    creatorMascotId: (VALID_MASCOT_IDS.has(String(d.creatorMascotId) as MascotId)
+      ? d.creatorMascotId
+      : 'none') as MascotId,
+    creatorBlendColor: String(d.creatorBlendColor || '#FFFFFF'),
+    creatorScore: typeof d.creatorScore === 'number' ? d.creatorScore : null,
+    creatorTimeSec: typeof d.creatorTimeSec === 'number' ? d.creatorTimeSec : null,
+    opponentName: d.opponentName ? String(d.opponentName) : undefined,
+    opponentEmail: d.opponentEmail ? String(d.opponentEmail) : undefined,
+    opponentMascotId: VALID_MASCOT_IDS.has(String(d.opponentMascotId) as MascotId)
+      ? (d.opponentMascotId as MascotId)
+      : undefined,
+    opponentBlendColor: d.opponentBlendColor ? String(d.opponentBlendColor) : undefined,
+    opponentScore: typeof d.opponentScore === 'number' ? d.opponentScore : null,
+    opponentTimeSec: typeof d.opponentTimeSec === 'number' ? d.opponentTimeSec : null,
+    participants: Array.isArray(d.participants)
+      ? (d.participants as ShareableChallenge['participants'])
+      : undefined,
+    settled: Boolean(d.settled),
+    questions: d.questions as ShareableChallenge['questions'],
+    createdAt: toIsoString(d.createdAt || d.updatedAt),
+    status: d.status === 'completed' ? 'completed' : 'open',
+    isCloudSynced: true,
+  };
+}
+
+export function subscribeUserChallenges(
+  myEmail: string,
+  onChallenges: (items: ShareableChallenge[]) => void,
+): () => void {
+  const normalized = myEmail.trim().toLowerCase();
+  if (!normalized) return () => {};
+  let createdRows: ShareableChallenge[] = [];
+  let opponentRows: ShareableChallenge[] = [];
+
+  const emit = () => {
+    const map = new Map<string, ShareableChallenge>();
+    [...createdRows, ...opponentRows].forEach((c) => map.set(c.id, c));
+    onChallenges(
+      Array.from(map.values())
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 40),
+    );
+  };
+
+  let unsub1 = () => {};
+  let unsub2 = () => {};
+  try {
+    const q1 = query(
+      collection(db, 'challenges'),
+      where('creatorEmail', '==', normalized),
+      limit(30),
+    );
+    unsub1 = onSnapshot(
+      q1,
+      (snap) => {
+        createdRows = snap.docs
+          .map((d) => mapChallengeDoc(d.id, d.data() as Record<string, unknown>))
+          .filter((x): x is ShareableChallenge => Boolean(x));
+        emit();
+      },
+      (err) => logOptionalSyncWarning(OperationType.LIST, 'challenges', err),
+    );
+
+    const q2 = query(
+      collection(db, 'challenges'),
+      where('opponentEmail', '==', normalized),
+      limit(30),
+    );
+    unsub2 = onSnapshot(
+      q2,
+      (snap) => {
+        opponentRows = snap.docs
+          .map((d) => mapChallengeDoc(d.id, d.data() as Record<string, unknown>))
+          .filter((x): x is ShareableChallenge => Boolean(x));
+        emit();
+      },
+      (err) => logOptionalSyncWarning(OperationType.LIST, 'challenges', err),
+    );
+  } catch {
+    return () => {};
+  }
+  return () => {
+    unsub1();
+    unsub2();
+  };
+}
+
+export async function deleteSharedChallengeFromCloud(challengeId: string): Promise<boolean> {
+  const chId = safeDocId(challengeId);
+  try {
+    await deleteDoc(doc(db, 'challenges', chId));
+    return true;
+  } catch (err) {
+    logOptionalSyncWarning(OperationType.DELETE, `challenges/${chId}`, err);
+    return false;
+  }
+}
+
+// --- Concept Maps Cloud Sync (users/{uid}/conceptMaps/{mapId}) ---
+export async function syncConceptMapToCloud(uid: string, map: SavedConceptMap): Promise<void> {
+  const mapId = safeDocId(map.id);
+  const path = `users/${uid}/conceptMaps/${mapId}`;
+  try {
+    await setDoc(
+      doc(db, 'users', uid, 'conceptMaps', mapId),
+      {
+        ownerId: uid,
+        title: (map.title || 'Mapa conceptual').slice(0, 140),
+        subjectId: safeDocId(map.subjectId || 'general').slice(0, 64),
+        topic: (map.topic || '').slice(0, 120),
+        nodesJson: JSON.stringify(map.nodes.slice(0, 60)).slice(0, 40000),
+        edgesJson: JSON.stringify(map.edges.slice(0, 120)).slice(0, 30000),
+        createdAt: map.createdAt || new Date().toISOString(),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch (err) {
+    logOptionalSyncWarning(OperationType.WRITE, path, err);
+  }
+}
+
+export async function deleteConceptMapFromCloud(uid: string, mapId: string): Promise<void> {
+  const id = safeDocId(mapId);
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'conceptMaps', id));
+  } catch (err) {
+    logOptionalSyncWarning(OperationType.DELETE, `users/${uid}/conceptMaps/${id}`, err);
+  }
+}
+
+export async function loadCloudConceptMaps(uid: string): Promise<SavedConceptMap[]> {
+  try {
+    const q = query(collection(db, 'users', uid, 'conceptMaps'), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data() as Record<string, unknown>;
+        try {
+          const nodes = JSON.parse(String(data.nodesJson || '[]'));
+          const edges = JSON.parse(String(data.edgesJson || '[]'));
+          return {
+            id: d.id,
+            title: String(data.title || 'Mapa conceptual'),
+            subjectId: String(data.subjectId || 'matematiques'),
+            topic: String(data.topic || ''),
+            nodes: Array.isArray(nodes) ? nodes : [],
+            edges: Array.isArray(edges) ? edges : [],
+            createdAt: toIsoString(data.createdAt || data.updatedAt),
+            updatedAt: toIsoString(data.updatedAt),
+          } as SavedConceptMap;
+        } catch {
+          return null;
+        }
+      })
+      .filter((x): x is SavedConceptMap => Boolean(x))
+      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  } catch (err) {
+    logOptionalSyncWarning(OperationType.LIST, `users/${uid}/conceptMaps`, err);
+    return [];
+  }
+}
+
+// --- Notifications Cloud Sync (users/{uid}/notifications/{notifId}) ---
+export async function syncNotificationToCloud(uid: string, notif: NotificationItem): Promise<void> {
+  const nId = safeDocId(notif.id);
+  try {
+    await setDoc(
+      doc(db, 'users', uid, 'notifications', nId),
+      {
+        ownerId: uid,
+        title: (notif.title || '').slice(0, 140),
+        body: (notif.body || '').slice(0, 500),
+        time: (notif.time || '').slice(0, 60),
+        read: Boolean(notif.read),
+        targetSection: notif.targetSection || 'inici',
+        targetAiTab: notif.targetAiTab || '',
+        targetChatId: notif.targetChatId || '',
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+  } catch (err) {
+    logOptionalSyncWarning(OperationType.WRITE, `users/${uid}/notifications/${nId}`, err);
+  }
+}
+
+export function subscribeCloudNotifications(
+  uid: string,
+  onNotifs: (items: NotificationItem[]) => void,
+): () => void {
+  if (!uid) return () => {};
+  try {
+    const q = query(collection(db, 'users', uid, 'notifications'), limit(40));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const items: NotificationItem[] = snap.docs
+          .map((d) => {
+            const data = d.data() as Record<string, unknown>;
+            return {
+              id: d.id,
+              title: String(data.title || 'Notificació'),
+              body: String(data.body || ''),
+              time: String(data.time || ''),
+              read: Boolean(data.read),
+              targetSection: (String(data.targetSection || 'inici') as NotificationItem['targetSection']),
+              targetAiTab: data.targetAiTab ? (String(data.targetAiTab) as NotificationItem['targetAiTab']) : undefined,
+              targetChatId: data.targetChatId ? String(data.targetChatId) : undefined,
+            };
+          })
+          .reverse();
+        onNotifs(items);
+      },
+      (err) => logOptionalSyncWarning(OperationType.LIST, `users/${uid}/notifications`, err),
+    );
+  } catch {
+    return () => {};
+  }
+}
+
 

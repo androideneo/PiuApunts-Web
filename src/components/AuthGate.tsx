@@ -4,10 +4,12 @@ import {
   ArrowRight,
   Check,
   Clock,
+  Copy,
   Download,
   Eye,
   EyeOff,
   Globe,
+  KeyRound,
   Loader2,
   LogIn,
   MailCheck,
@@ -38,6 +40,7 @@ interface AuthGateProps {
     password: string,
   ) => Promise<{ ok: boolean; error?: string }>;
   onSendPasswordReset: (email: string) => Promise<{ ok: boolean; error?: string }>;
+  onResetSaviPassword: (email: string, newPassword: string) => { ok: boolean; error?: string };
   onRegisterLocal: (profile: UserProfile) => void;
   onLoginLocal: (email: string) => boolean;
   onEnterDemo: () => void;
@@ -53,6 +56,7 @@ export function AuthGate({
   onEmailLogin,
   onEmailRegister,
   onSendPasswordReset,
+  onResetSaviPassword,
   onRegisterLocal,
   onLoginLocal,
   onEnterDemo,
@@ -92,14 +96,29 @@ export function AuthGate({
   const [dailyStudyMinutes, setDailyStudyMinutes] = useState(25);
   const [selectedSubjects, setSelectedSubjects] = useState<string[]>([...DEFAULT_USER_SUBJECT_IDS]);
 
-  // 6-digit Steam-style email verification state
+  // 6-digit PiuApunts email verification state
   const [codeChallengeToken, setCodeChallengeToken] = useState('');
   const [verificationCodeInput, setVerificationCodeInput] = useState('');
   const [emailCodeSent, setEmailCodeSent] = useState(false);
   const [emailCodeVerified, setEmailCodeVerified] = useState(false);
   const [emailPreviewHtml, setEmailPreviewHtml] = useState('');
   const [emailDeliveryMode, setEmailDeliveryMode] = useState<'email' | 'preview' | ''>('');
+  const [emailConfigHint, setEmailConfigHint] = useState<'missing_resend_key' | 'resend_rejected' | ''>('');
+  const [emailDeliveryError, setEmailDeliveryError] = useState('');
   const [codeBusy, setCodeBusy] = useState(false);
+
+  // 6-digit PiuApunts password recovery state (replaces expired Firebase links)
+  const [resetPanelOpen, setResetPanelOpen] = useState(false);
+  const [resetCodeToken, setResetCodeToken] = useState('');
+  const [resetCodeInput, setResetCodeInput] = useState('');
+  const [resetCodeVerified, setResetCodeVerified] = useState(false);
+  const [resetDeliveryMode, setResetDeliveryMode] = useState<'email' | 'preview' | ''>('');
+  const [resetConfigHint, setResetConfigHint] = useState<'missing_resend_key' | 'resend_rejected' | ''>('');
+  const [resetDeliveryError, setResetDeliveryError] = useState('');
+  const [resetPreviewHtml, setResetPreviewHtml] = useState('');
+  const [resetNewPassword, setResetNewPassword] = useState('');
+  const [resetBusy, setResetBusy] = useState(false);
+  const [domainCopied, setDomainCopied] = useState(false);
 
   const handleDetectLocation = () => {
     setGeoNote('');
@@ -165,20 +184,107 @@ export function AuthGate({
     }
   };
 
-  const handleForgotPassword = async () => {
+  const handleSendResetCode = async () => {
     setLocalError('');
     setResetMessage('');
     if (!validateEmailFormat(loginEmail)) {
-      setLocalError('Escriu primer el teu correu per enviar-te l’enllaç de recuperació.');
+      setLocalError('Escriu primer el teu correu electrònic per enviar-te el codi de PiuApunts.');
+      return;
+    }
+    setResetPanelOpen(true);
+    setResetCodeVerified(false);
+    setResetBusy(true);
+    try {
+      const resp = await fetch('/api/auth/send-reset-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: loginEmail.trim().toLowerCase(),
+          language,
+        }),
+      });
+      const data = (await resp.json()) as {
+        ok?: boolean;
+        challengeToken?: string;
+        deliveryMode?: 'email' | 'preview';
+        configHint?: 'missing_resend_key' | 'resend_rejected';
+        deliveryError?: string;
+        previewHtml?: string;
+        error?: string;
+      };
+      if (!resp.ok || !data.challengeToken) {
+        setLocalError(data.error || "No s'ha pogut enviar el codi de recuperació.");
+        return;
+      }
+      setResetCodeToken(data.challengeToken);
+      setResetDeliveryMode(data.deliveryMode || 'preview');
+      setResetConfigHint(data.configHint || '');
+      setResetDeliveryError(data.deliveryError || '');
+      setResetPreviewHtml(data.previewHtml || '');
+      if (data.deliveryMode === 'email') {
+        setResetMessage("T'hem enviat un correu de PiuApunts amb el codi de 6 dígits.");
+      }
+    } catch {
+      setLocalError('Error de connexió enviant el codi de recuperació.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const handleVerifyResetCode = async () => {
+    setLocalError('');
+    if (resetCodeInput.trim().length < 6) {
+      setLocalError('Escriu els 6 dígits del codi de recuperació.');
+      return;
+    }
+    setResetBusy(true);
+    try {
+      const resp = await fetch('/api/auth/verify-reset-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: loginEmail.trim().toLowerCase(),
+          code: resetCodeInput.trim(),
+          challengeToken: resetCodeToken,
+        }),
+      });
+      const data = (await resp.json()) as { ok?: boolean; error?: string };
+      if (!resp.ok || !data.ok) {
+        setLocalError(data.error || 'El codi de recuperació no coincideix.');
+        return;
+      }
+      setResetCodeVerified(true);
+      setResetMessage('Codi de PiuApunts verificat correctament!');
+    } catch {
+      setLocalError('No s’ha pogut verificar el codi.');
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
+  const handleApplyResetPassword = async () => {
+    setLocalError('');
+    const cleanEmail = loginEmail.trim().toLowerCase();
+    if (findPresetSaviAccount(cleanEmail)) {
+      const res = onResetSaviPassword(cleanEmail, resetNewPassword);
+      if (!res.ok) {
+        setLocalError(res.error || "No s'ha pogut actualitzar la contrasenya.");
+        return;
+      }
+      setLoginPassword(resetNewPassword);
+      setResetPanelOpen(false);
+      setResetNewPassword('');
+      setResetCodeInput('');
+      setResetMessage('Contrasenya actualitzada! Ja pots entrar amb la nova contrasenya.');
       return;
     }
     setSubmitBusy(true);
     try {
-      const res = await onSendPasswordReset(loginEmail.trim().toLowerCase());
+      const res = await onSendPasswordReset(cleanEmail);
       if (res.ok) {
-        setResetMessage("T'hem enviat un correu per restablir la contrasenya de PiuApunts.");
+        setResetMessage("Sol·licitud d'un sol ús enviada ara mateix. Obre-la immediatament abans que caduqui.");
       } else {
-        setLocalError(res.error || "No s'ha pogut enviar el correu de recuperació.");
+        setLocalError(res.error || "No s'ha pogut completar el restabliment.");
       }
     } finally {
       setSubmitBusy(false);
@@ -233,12 +339,15 @@ export function AuthGate({
         body: JSON.stringify({
           email: email.trim().toLowerCase(),
           fullName: `${firstName.trim()} ${lastName.trim()}`.trim(),
+          language,
         }),
       });
       const data = (await resp.json()) as {
         ok?: boolean;
         challengeToken?: string;
         deliveryMode?: 'email' | 'preview';
+        configHint?: 'missing_resend_key' | 'resend_rejected';
+        deliveryError?: string;
         previewHtml?: string;
         error?: string;
       };
@@ -250,6 +359,8 @@ export function AuthGate({
       setEmailCodeSent(true);
       setEmailCodeVerified(false);
       setEmailDeliveryMode(data.deliveryMode || 'preview');
+      setEmailConfigHint(data.configHint || '');
+      setEmailDeliveryError(data.deliveryError || '');
       setEmailPreviewHtml(data.previewHtml || '');
     } catch {
       setLocalError('Error de connexió enviant el codi de verificació.');
@@ -341,9 +452,6 @@ export function AuthGate({
       const res = await onEmailRegister(newProfile, regPassword);
       if (!res.ok) {
         setLocalError(res.error || "No s'ha pogut crear el compte.");
-        if (res.error?.includes('firebase')) {
-          onRegisterLocal(newProfile);
-        }
       }
     } finally {
       setSubmitBusy(false);
@@ -443,9 +551,26 @@ export function AuthGate({
               {(authError || localError) && (
                 <div
                   role="alert"
-                  className="mb-4 rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs font-medium text-red-800 dark:text-red-200"
+                  className="mb-4 rounded-xl border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 px-4 py-3 text-xs font-medium text-red-800 dark:text-red-200 space-y-2"
                 >
-                  {localError || authError}
+                  <p>{localError || authError}</p>
+                  {(localError || authError).includes('Authorized domains') &&
+                    typeof window !== 'undefined' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(window.location.hostname);
+                          setDomainCopied(true);
+                          window.setTimeout(() => setDomainCopied(false), 2500);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-lg border border-red-400/60 bg-white/80 dark:bg-red-900/40 px-2.5 py-1 text-[11px] font-bold text-red-900 dark:text-red-100 cursor-pointer"
+                      >
+                        {domainCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        {domainCopied
+                          ? 'Domini copiat!'
+                          : `Copia domini: ${window.location.hostname}`}
+                      </button>
+                    )}
                 </div>
               )}
 
@@ -582,11 +707,11 @@ export function AuthGate({
                       </label>
                       <button
                         type="button"
-                        onClick={() => void handleForgotPassword()}
-                        disabled={submitBusy}
+                        onClick={() => void handleSendResetCode()}
+                        disabled={submitBusy || resetBusy}
                         className="text-[11px] font-semibold text-[#55B8A7] hover:underline cursor-pointer disabled:opacity-60"
                       >
-                        Has oblidat la contrasenya?
+                        {resetBusy ? 'Enviant codi...' : 'Has oblidat la contrasenya?'}
                       </button>
                     </div>
                     <div className="relative">
@@ -609,6 +734,108 @@ export function AuthGate({
                       </button>
                     </div>
                   </div>
+
+                  {resetPanelOpen && (
+                    <div className="rounded-xl border border-[#55B8A7]/50 bg-[var(--piu-canvas)] p-3.5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-[var(--piu-navy)] flex items-center gap-1.5">
+                          <KeyRound className="w-3.5 h-3.5 text-[#F5C84C]" />
+                          Recuperació amb codi de PiuApunts
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => void handleSendResetCode()}
+                          disabled={resetBusy}
+                          className="text-[11px] font-bold text-[#55B8A7] hover:underline cursor-pointer disabled:opacity-60"
+                        >
+                          Reenvia codi
+                        </button>
+                      </div>
+
+                      {!resetCodeVerified ? (
+                        <>
+                          <div className="flex items-center gap-2">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              maxLength={6}
+                              value={resetCodeInput}
+                              onChange={(e) => setResetCodeInput(e.target.value.replace(/\D/g, ''))}
+                              placeholder="Codi de 6 dígits"
+                              className="flex-1 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface)] px-3 py-2 text-sm font-mono tracking-[0.22em] outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void handleVerifyResetCode()}
+                              disabled={resetBusy || resetCodeInput.length < 6}
+                              className="rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-xs px-3 py-2 disabled:opacity-50 cursor-pointer"
+                            >
+                              {resetBusy ? '...' : 'Verifica'}
+                            </button>
+                          </div>
+
+                          {resetDeliveryMode === 'preview' && resetPreviewHtml && (
+                            <div className="space-y-2">
+                              <p className="text-[11px] text-amber-700 dark:text-amber-300 leading-snug">
+                                {resetConfigHint === 'missing_resend_key'
+                                  ? 'Per enviar aquest correu a la teva safata real, configura RESEND_API_KEY (i EMAIL_FROM verificat) a Secrets. Mentrestant, pots veure el codi aquí:'
+                                  : `El proveïdor de correu ha rebutjat l'enviament (${resetDeliveryError || 'revisa EMAIL_FROM'}). Vista prèvia del correu:`}
+                              </p>
+                              <iframe
+                                title="Correu de recuperació PiuApunts"
+                                sandbox=""
+                                srcDoc={resetPreviewHtml}
+                                className="w-full h-56 rounded-xl border border-[#2b3547] bg-[#10141b]"
+                              />
+                            </div>
+                          )}
+                        </>
+                      ) : findPresetSaviAccount(loginEmail) ? (
+                        <div className="space-y-2">
+                          <input
+                            type="password"
+                            value={resetNewPassword}
+                            onChange={(e) => setResetNewPassword(e.target.value)}
+                            placeholder="Nova contrasenya (mín. 8 caràcters)"
+                            className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface)] px-3 py-2 text-sm outline-none"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => void handleApplyResetPassword()}
+                            disabled={resetNewPassword.length < 8}
+                            className="w-full rounded-xl bg-[#F5C84C] text-[#1E2B3B] font-bold text-xs py-2 disabled:opacity-50 cursor-pointer"
+                          >
+                            Desa la nova contrasenya
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="space-y-2 text-xs text-[var(--piu-text-muted)]">
+                          <p>
+                            Codi de PiuApunts verificat. Per canviar la contrasenya sense enllaços caducats, entra amb Google i crea-la a{' '}
+                            <strong className="text-[var(--piu-navy)]">Configuració → Contrasenya</strong>, o envia una sol·licitud d&apos;un sol ús ara mateix.
+                          </p>
+                          <div className="flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => void onGoogleLogin()}
+                              disabled={authBusy}
+                              className="rounded-lg bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-[11px] px-3 py-1.5 cursor-pointer"
+                            >
+                              Entra amb Google
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleApplyResetPassword()}
+                              disabled={submitBusy}
+                              className="rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] font-semibold text-[11px] px-3 py-1.5 cursor-pointer"
+                            >
+                              Envia enllaç fresc de Firebase
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   {resetMessage && (
                     <div className="rounded-xl border border-[#55B8A7]/50 bg-[var(--piu-teal-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--piu-navy)]">
@@ -1071,13 +1298,22 @@ export function AuthGate({
                             )}
                           </div>
 
+                          {emailDeliveryMode === 'email' && (
+                            <p className="text-[11px] font-medium text-[#0F766E] dark:text-[#6EE7B7]">
+                              Correu enviat per <strong>PiuApunts</strong> amb el teu logotip i codi de 6 dígits. Revisa la safata d&apos;entrada (o spam si encara no tens domini verificat).
+                            </p>
+                          )}
+
                           {emailDeliveryMode === 'preview' && emailPreviewHtml && (
                             <details open className="rounded-xl border border-[#2b3547] bg-[#10141b] overflow-hidden">
                               <summary className="px-3 py-2 text-[11px] font-semibold text-[#F5C84C] cursor-pointer select-none">
-                                Correu enviat per PiuApunts (vista prèvia d’entorn local)
+                                {emailConfigHint === 'missing_resend_key'
+                                  ? 'Vista prèvia local (falta configurar RESEND_API_KEY per enviar a Gmail)'
+                                  : `Vista prèvia (Resend ha rebutjat l'enviament: ${emailDeliveryError || 'revisa EMAIL_FROM'})`}
                               </summary>
                               <iframe
                                 title="Correu de confirmació PiuApunts"
+                                sandbox=""
                                 srcDoc={emailPreviewHtml}
                                 className="w-full h-64 border-0 bg-[#10141b]"
                               />

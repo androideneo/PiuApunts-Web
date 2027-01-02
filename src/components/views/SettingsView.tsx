@@ -10,15 +10,19 @@ import {
   LogOut,
   Monitor,
   Moon,
+  RefreshCw,
   ShieldCheck,
   Smartphone,
   Sun,
   Type,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import { DEFAULT_ANDROID_APK_URL } from '../../data/seedData';
 import { getTranslations, SUPPORTED_LANGUAGES } from '../../i18n/translations';
-import type { AppLanguage, AppSettings, ThemeMode } from '../../types/piu';
+import type { AppLanguage, AppSettings, MascotId, ThemeMode } from '../../types/piu';
 import { validatePasswordChange } from '../../utils/academicLogic';
+import { playMascotSound, playNotificationSound, playUiSound } from '../../utils/soundManager';
 
 interface SettingsViewProps {
   settings: AppSettings;
@@ -29,6 +33,10 @@ interface SettingsViewProps {
   hasPasswordProvider: boolean;
   isSaviAccount?: boolean;
   isAdmin: boolean;
+  activeMascotId?: MascotId;
+  syncBusy?: boolean;
+  lastSyncedLabel?: string;
+  onSyncNow?: () => Promise<void>;
   onUpdateSettings: (next: AppSettings) => void;
   onChangeLanguage: (lang: AppLanguage) => void;
   onChangeDailyStudyMinutes: (minutes: number) => void;
@@ -51,6 +59,10 @@ export function SettingsView({
   hasPasswordProvider,
   isSaviAccount = false,
   isAdmin,
+  activeMascotId = 'piu',
+  syncBusy = false,
+  lastSyncedLabel,
+  onSyncNow,
   onUpdateSettings,
   onChangeLanguage,
   onChangeDailyStudyMinutes,
@@ -463,6 +475,101 @@ export function SettingsView({
         )}
       </section>
 
+      {/* Sound & Audio */}
+      <section className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-5 sm:p-6 space-y-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <h2 className="text-base font-bold text-[var(--piu-navy)] flex items-center gap-2">
+              {settings.soundMuted ? (
+                <VolumeX className="w-4 h-4 text-[var(--piu-text-muted)]" />
+              ) : (
+                <Volume2 className="w-4 h-4 text-[#55B8A7]" />
+              )}
+              So i àudio
+            </h2>
+            <p className="text-xs text-[var(--piu-text-muted)] mt-0.5">
+              Sons de les mascotes, avisos de notificacions i efectes subtils de la interfície.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setField('soundMuted', !settings.soundMuted)}
+            className={`rounded-xl border px-3.5 py-1.5 text-xs font-bold cursor-pointer ${
+              settings.soundMuted
+                ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-300'
+                : 'border-[#55B8A7] bg-[var(--piu-teal-soft)] text-[var(--piu-navy)]'
+            }`}
+          >
+            {settings.soundMuted ? 'Silenciat' : 'Actiu'}
+          </button>
+        </div>
+
+        <div className="space-y-1.5">
+          <div className="flex justify-between text-xs font-semibold text-[var(--piu-text-muted)]">
+            <span>Volum general</span>
+            <span className="font-mono tabular-nums">
+              {Math.round((settings.soundVolume ?? 0.75) * 100)}%
+            </span>
+          </div>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={settings.soundVolume ?? 0.75}
+            onChange={(e) => setField('soundVolume', Number(e.target.value))}
+            className="w-full accent-[#55B8A7] cursor-pointer"
+          />
+        </div>
+
+        <div className="space-y-2 pt-2 border-t border-[var(--piu-border)]">
+          {(
+            [
+              { key: 'petSoundsEnabled', label: 'Sons de les mascotes' },
+              { key: 'notificationSoundsEnabled', label: 'So de notificacions i missatges' },
+              { key: 'uiSoundsEnabled', label: 'Efectes de clics, recompenses i ratxa' },
+            ] as const
+          ).map((item) => (
+            <label
+              key={item.key}
+              className="flex items-center justify-between gap-3 py-1 cursor-pointer text-sm"
+            >
+              <span>{item.label}</span>
+              <input
+                type="checkbox"
+                checked={settings[item.key] !== false}
+                onChange={(e) => setField(item.key, e.target.checked)}
+                className="w-4 h-4 accent-[#55B8A7]"
+              />
+            </label>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-2 pt-1">
+          <button
+            type="button"
+            onClick={() => playMascotSound(activeMascotId === 'none' ? 'piu' : activeMascotId, 'happy')}
+            className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-1.5 text-xs font-bold text-[var(--piu-navy)] hover:bg-[var(--piu-surface-muted)] cursor-pointer"
+          >
+            Prova mascota
+          </button>
+          <button
+            type="button"
+            onClick={() => playNotificationSound()}
+            className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-1.5 text-xs font-bold text-[var(--piu-navy)] hover:bg-[var(--piu-surface-muted)] cursor-pointer"
+          >
+            Prova notificació
+          </button>
+          <button
+            type="button"
+            onClick={() => playUiSound('streak')}
+            className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-1.5 text-xs font-bold text-[var(--piu-navy)] hover:bg-[var(--piu-surface-muted)] cursor-pointer"
+          >
+            Prova ratxa
+          </button>
+        </div>
+      </section>
+
       {/* Password Management */}
       <section className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-5 sm:p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -581,12 +688,18 @@ export function SettingsView({
                   type="button"
                   disabled={pwBusy}
                   onClick={() => void handleSendResetEmail()}
+                  title="Envia un enllaç d’un sol ús de Firebase (pot caducar ràpid o anar a correu brossa). Millor canvia-la directament aquí."
                   className="text-xs font-semibold text-[#55B8A7] hover:underline cursor-pointer disabled:opacity-60"
                 >
-                  Enviar correu per restablir
+                  Enviar enllaç extern de restabliment
                 </button>
               )}
             </div>
+            {hasCloudSession && (
+              <p className="text-[11px] text-[var(--piu-text-muted)]">
+                Consell: canvia la contrasenya directament en aquest formulari. L’enllaç extern de Firebase caduca ràpid i de vegades entra a correu brossa.
+              </p>
+            )}
           </form>
         ) : (
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-4 py-3">
@@ -688,16 +801,30 @@ export function SettingsView({
           </h2>
           <p className="text-xs text-[var(--piu-text-muted)]">
             {userEmail} · {isCloudUser ? t.cloudSynced : t.localStored}
+            {lastSyncedLabel ? ` · ${lastSyncedLabel}` : ''}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-300 dark:border-red-900 text-red-700 dark:text-red-300 font-semibold text-sm px-4 py-2.5 hover:bg-red-50 dark:hover:bg-red-950/35 cursor-pointer whitespace-nowrap shrink-0"
-        >
-          <LogOut className="w-4 h-4" />
-          {t.signOut}
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {hasCloudSession && onSyncNow && (
+            <button
+              type="button"
+              disabled={syncBusy}
+              onClick={() => void onSyncNow()}
+              className="inline-flex items-center justify-center gap-2 rounded-xl border border-[#55B8A7] bg-[var(--piu-teal-soft)] text-[var(--piu-navy)] font-semibold text-sm px-4 py-2.5 hover:opacity-90 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+            >
+              <RefreshCw className={`w-4 h-4 ${syncBusy ? 'animate-spin' : ''}`} />
+              Sincronitza ara
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-red-300 dark:border-red-900 text-red-700 dark:text-red-300 font-semibold text-sm px-4 py-2.5 hover:bg-red-50 dark:hover:bg-red-950/35 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            <LogOut className="w-4 h-4" />
+            {t.signOut}
+          </button>
+        </div>
       </section>
     </div>
   );

@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Award,
+  Bot,
   Check,
   CheckCircle2,
+  Clock,
   Coins,
   Copy,
   Crown,
@@ -10,34 +12,26 @@ import {
   HelpCircle,
   Link2,
   Loader2,
-  Lock,
   Medal,
-  Palette,
   PenLine,
+  RotateCcw,
   Send,
   Share2,
   Shield,
   Sparkles,
+  Store,
   Swords,
+  Trash2,
   Trophy,
-  UserX,
   Users,
   Zap,
 } from 'lucide-react';
-import {
-  IMAGE_BLEND_PRESETS,
-  MASCOT_CATALOG,
-  getMascotDef,
-} from '../../data/mascots';
 import { OPEN_CHALLENGE_PROMPTS } from '../../data/seedData';
 import type {
   AchievementItem,
   ChallengeItem,
   ChallengeParticipantResult,
   FriendDuelState,
-  MascotAccessory,
-  MascotId,
-  MascotTint,
   OpenChallengeGradeResult,
   PublicRankingEntry,
   QuizQuestion,
@@ -47,21 +41,19 @@ import type {
 } from '../../types/piu';
 import { calculateLevelInfo, resolveDuelWinner } from '../../utils/academicLogic';
 import {
-  COLOR_UNLOCK_COST,
   DAILY_XP_GOAL,
   MAX_STREAK_FREEZES,
   STREAK_FREEZE_COST,
   buildChallengeShareUrl,
   getEffectiveSpendablePoints,
-  getPurchasedBlendColors,
   getStreakMultiplier,
   getTodayKey,
-  getUnlockedMascots,
   scoreMultiplayerDuelPoints,
 } from '../../utils/gamification';
+import { playMascotSound, playUiSound } from '../../utils/soundManager';
 import { MascotAvatar } from '../MascotAvatar';
 
-type ChallengesSubtab = 'reptes' | 'ranquing' | 'botiga';
+type ChallengesSubtab = 'reptes' | 'ranquing';
 
 interface ChallengesViewProps {
   profile: UserProfile;
@@ -75,17 +67,7 @@ interface ChallengesViewProps {
   pendingInvitedChallenge?: ShareableChallenge | null;
   preselectedFriend?: string | null;
   onClaimChallenge: (id: string) => void;
-  onBuyStreakFreeze: () => void;
-  onUnlockMascot: (mascotId: Exclude<MascotId, 'none'>, cost: number) => boolean;
-  onUnlockBlendColor: (hex: string) => { ok: boolean; alreadyOwned: boolean };
-  onUpdateMascot: (updates: {
-    mascotId?: MascotId;
-    mascotName?: string;
-    mascotTint?: MascotTint;
-    mascotBlendColor?: string;
-    mascotBlendStrength?: number;
-    mascotAccessory?: MascotAccessory;
-  }) => void;
+  onBuyStreakFreeze: () => { ok: boolean; error?: string } | void;
   onLaunchDailyQuiz: (params: {
     title: string;
     subjectId: string;
@@ -95,17 +77,13 @@ interface ChallengesViewProps {
   }) => void;
   onPointsDelta: (delta: number, label: string) => void;
   onSaveSharedChallenge: (ch: ShareableChallenge) => Promise<void>;
+  onDeleteSharedChallenge?: (challengeId: string) => Promise<void>;
   onSendChallengeInChat?: (challenge: ShareableChallenge, shareUrl: string, targetEmail?: string) => void;
   onDismissInvitedChallenge?: () => void;
+  onOpenTienda?: () => void;
 }
 
-const ACCESSORY_OPTIONS: Array<{ id: MascotAccessory; label: string }> = [
-  { id: 'cap', label: 'Cap' },
-  { id: 'ulleres', label: 'Ulleres' },
-  { id: 'corbata', label: 'Corbata' },
-  { id: 'gorra', label: 'Gorra' },
-  { id: 'brillantor', label: 'Estrella' },
-];
+
 
 function getParticipantsList(ch: ShareableChallenge): ChallengeParticipantResult[] {
   const map = new Map<string, ChallengeParticipantResult>();
@@ -208,27 +186,23 @@ export function ChallengesView({
   preselectedFriend,
   onClaimChallenge,
   onBuyStreakFreeze,
-  onUnlockMascot,
-  onUnlockBlendColor,
-  onUpdateMascot,
   onLaunchDailyQuiz,
   onPointsDelta,
   onSaveSharedChallenge,
+  onDeleteSharedChallenge,
   onSendChallengeInChat,
   onDismissInvitedChallenge,
+  onOpenTienda,
 }: ChallengesViewProps) {
   const [subtab, setSubtab] = useState<ChallengesSubtab>('reptes');
+  const [challengeFilter, setChallengeFilter] = useState<'tots' | 'pendents' | 'completats'>('tots');
   const [dailyBusy, setDailyBusy] = useState(false);
   const [dailyError, setDailyError] = useState('');
   const subjectsWithQuiz = useMemo(() => subjects.filter((s) => s.quiz.length > 0), [subjects]);
   const [dailySubjectId, setDailySubjectId] = useState(
     subjectsWithQuiz[0]?.id || subjects[0]?.id || 'matematiques',
   );
-  const [mascotNameDraft, setMascotNameDraft] = useState(profile.mascotName);
   const [feedbackBanner, setFeedbackBanner] = useState('');
-  const [customHexDraft, setCustomHexDraft] = useState(
-    (profile.mascotBlendColor || '#FFFFFF').toUpperCase(),
-  );
 
   // Open AI-graded Challenge State
   const [selectedPromptId, setSelectedPromptId] = useState(OPEN_CHALLENGE_PROMPTS[0]?.id || '');
@@ -250,10 +224,9 @@ export function ChallengesView({
   // Active Duel / Shareable Challenge Runner
   const [duel, setDuel] = useState<FriendDuelState | null>(null);
   const [duelPicked, setDuelPicked] = useState<number | null>(null);
+  const [duelElapsedSec, setDuelElapsedSec] = useState(0);
   const [activeChallengeObj, setActiveChallengeObj] = useState<ShareableChallenge | null>(null);
 
-  const unlockedMascots = getUnlockedMascots(profile);
-  const ownedBlendColors = getPurchasedBlendColors(profile);
   const spendable = getEffectiveSpendablePoints(profile);
   const multiplier = getStreakMultiplier(profile.streak);
   const todayKey = getTodayKey();
@@ -261,8 +234,6 @@ export function ChallengesView({
   const dailyPct = Math.min(100, Math.round((dailyXp / DAILY_XP_GOAL) * 100));
   const freezes = Math.max(0, profile.streakFreezes || 0);
   const levelInfo = calculateLevelInfo(profile.points);
-  const activeMascotDef = getMascotDef(profile.mascotId);
-  const activeMascotLabel = activeMascotDef?.name || 'Sense mascota';
   const blendColor = (profile.mascotBlendColor || '#FFFFFF').toUpperCase();
   const blendStrength =
     typeof profile.mascotBlendStrength === 'number' ? profile.mascotBlendStrength : 85;
@@ -270,13 +241,15 @@ export function ChallengesView({
   const selectedOpenPrompt =
     OPEN_CHALLENGE_PROMPTS.find((p) => p.id === selectedPromptId) || OPEN_CHALLENGE_PROMPTS[0];
 
+  // Live duel timer
   useEffect(() => {
-    setMascotNameDraft(profile.mascotName);
-  }, [profile.mascotName]);
-
-  useEffect(() => {
-    setCustomHexDraft((profile.mascotBlendColor || '#FFFFFF').toUpperCase());
-  }, [profile.mascotBlendColor]);
+    if (!duel || duel.finished) return undefined;
+    setDuelElapsedSec(Math.max(0, Math.floor((Date.now() - duel.startedAt) / 1000)));
+    const id = window.setInterval(() => {
+      setDuelElapsedSec(Math.max(0, Math.floor((Date.now() - duel.startedAt) / 1000)));
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [duel?.challengeId, duel?.startedAt, duel?.finished]);
 
   useEffect(() => {
     if (pendingInvitedChallenge || preselectedFriend) {
@@ -290,6 +263,15 @@ export function ChallengesView({
       }
     }
   }, [pendingInvitedChallenge, preselectedFriend]);
+
+  const filteredSharedChallenges = useMemo(() => {
+    return sharedChallenges.filter((ch) => {
+      const done = ch.status === 'completed' || Boolean(ch.settled);
+      if (challengeFilter === 'pendents') return !done;
+      if (challengeFilter === 'completats') return done;
+      return true;
+    });
+  }, [sharedChallenges, challengeFilter]);
 
   // Sorted Live Leaderboard (reflecting current user live stats)
   const sortedRanking = useMemo(() => {
@@ -519,11 +501,49 @@ export function ChallengesView({
     onDismissInvitedChallenge?.();
   };
 
+  const startBotPracticeDuel = () => {
+    const subj =
+      subjectsWithQuiz.find((s) => s.id === challengeSubjectId) || subjectsWithQuiz[0];
+    if (!subj || subj.quiz.length === 0) {
+      flashBanner('Aquesta assignatura no té preguntes de test encara.');
+      return;
+    }
+    const shuffled = [...subj.quiz].sort(() => Math.random() - 0.5).slice(0, challengeQuestionCount);
+    const botCorrect = Math.max(1, Math.min(shuffled.length, Math.round(shuffled.length * 0.7)));
+    const botTimeSec = shuffled.length * 6;
+    setActiveChallengeObj(null);
+    setDuelPicked(null);
+    playUiSound('start');
+    setDuel({
+      challengeId: `practice_${Date.now()}`,
+      shareUrl: '',
+      isRealChallenge: false,
+      friendName: 'Bot PiuSavi',
+      friendMascotId: 'piu',
+      friendBlendColor: '#55B8A7',
+      subjectId: subj.id,
+      startedAt: Date.now(),
+      currentIndex: 0,
+      myCorrect: 0,
+      myAnswered: 0,
+      myDoneTimeSec: null,
+      friendCorrect: botCorrect,
+      friendAnswered: shuffled.length,
+      friendDoneTimeSec: botTimeSec,
+      finished: false,
+      questions: shuffled,
+    });
+  };
+
   const answerDuelQuestion = (optIdx: number) => {
     if (!duel || duelPicked !== null || duel.finished) return;
     setDuelPicked(optIdx);
     const q = duel.questions[duel.currentIndex];
     const isRight = optIdx === q.correctIndex;
+    playUiSound(isRight ? 'success' : 'error');
+
+    const snapshotChallenge = activeChallengeObj;
+    const isFinalQuestion = duel.myAnswered + 1 >= duel.questions.length;
 
     window.setTimeout(() => {
       setDuelPicked(null);
@@ -534,72 +554,96 @@ export function ChallengesView({
         const isDone = nextMyAnswered >= prev.questions.length;
         const elapsed = Math.max(1, Math.round((Date.now() - prev.startedAt) / 1000));
 
-        if (isDone && activeChallengeObj) {
-          const myEmail = (profile.email || '').trim().toLowerCase();
-          const myFirstName = profile.fullName.split(' ')[0] || 'Estudiant';
-          const isCreator =
-            !activeChallengeObj.creatorEmail ||
-            activeChallengeObj.creatorEmail.toLowerCase() === myEmail;
+        if (isDone) {
+          if (snapshotChallenge) {
+            const myEmail = (profile.email || '').trim().toLowerCase();
+            const myFirstName = profile.fullName.split(' ')[0] || 'Estudiant';
+            const isCreator =
+              !snapshotChallenge.creatorEmail ||
+              snapshotChallenge.creatorEmail.toLowerCase() === myEmail;
 
-          const myResult: ChallengeParticipantResult = {
-            email: myEmail,
-            name: myFirstName,
-            mascotId: profile.mascotId || 'none',
-            mascotBlendColor: blendColor,
-            score: nextMyCorrect,
-            timeSec: elapsed,
-            finishedAt: new Date().toISOString(),
-          };
+            const myResult: ChallengeParticipantResult = {
+              email: myEmail,
+              name: myFirstName,
+              mascotId: profile.mascotId || 'none',
+              mascotBlendColor: blendColor,
+              score: nextMyCorrect,
+              timeSec: elapsed,
+              finishedAt: new Date().toISOString(),
+            };
 
-          const existingParticipants = getParticipantsList(activeChallengeObj).filter(
-            (p) =>
-              !(
-                (myEmail && p.email.trim().toLowerCase() === myEmail) ||
-                (!myEmail && p.name.trim().toLowerCase() === myFirstName.toLowerCase())
-              ),
-          );
-          const mergedParticipants = [...existingParticipants, myResult];
-          const settlement =
-            !activeChallengeObj.settled && mergedParticipants.length >= 2
-              ? evaluateParticipantSettlement(mergedParticipants, myEmail, myFirstName)
-              : null;
+            const existingParticipants = getParticipantsList(snapshotChallenge).filter(
+              (p) =>
+                !(
+                  (myEmail && p.email.trim().toLowerCase() === myEmail) ||
+                  (!myEmail && p.name.trim().toLowerCase() === myFirstName.toLowerCase())
+                ),
+            );
+            const mergedParticipants = [...existingParticipants, myResult];
+            const settlement =
+              !snapshotChallenge.settled && mergedParticipants.length >= 2
+                ? evaluateParticipantSettlement(mergedParticipants, myEmail, myFirstName)
+                : null;
 
-          if (settlement) {
-            onPointsDelta(settlement.pointsDelta, settlement.summaryText);
-            flashBanner(settlement.summaryText);
+            if (settlement) {
+              onPointsDelta(settlement.pointsDelta, settlement.summaryText);
+              flashBanner(settlement.summaryText);
+              playUiSound(settlement.pointsDelta >= 0 ? 'streak' : 'error');
+            } else {
+              playUiSound('coin');
+            }
+            playMascotSound(profile.mascotId, nextMyCorrect >= prev.questions.length / 2 ? 'celebrating' : 'happy');
+
+            const updated: ShareableChallenge = {
+              ...snapshotChallenge,
+              creatorScore: isCreator ? nextMyCorrect : snapshotChallenge.creatorScore,
+              creatorTimeSec: isCreator ? elapsed : snapshotChallenge.creatorTimeSec,
+              creatorMascotId: isCreator
+                ? profile.mascotId || 'none'
+                : snapshotChallenge.creatorMascotId,
+              creatorBlendColor: isCreator ? blendColor : snapshotChallenge.creatorBlendColor,
+              opponentName: !isCreator ? myFirstName : snapshotChallenge.opponentName,
+              opponentEmail: !isCreator ? myEmail : snapshotChallenge.opponentEmail,
+              opponentMascotId: !isCreator
+                ? profile.mascotId || 'none'
+                : snapshotChallenge.opponentMascotId,
+              opponentBlendColor: !isCreator ? blendColor : snapshotChallenge.opponentBlendColor,
+              opponentScore: !isCreator ? nextMyCorrect : snapshotChallenge.opponentScore,
+              opponentTimeSec: !isCreator ? elapsed : snapshotChallenge.opponentTimeSec,
+              participants: mergedParticipants,
+              settled: Boolean(snapshotChallenge.settled || settlement),
+              status: mergedParticipants.length >= 2 ? 'completed' : snapshotChallenge.status,
+            };
+
+            setActiveChallengeObj(updated);
+            void onSaveSharedChallenge(updated);
+            return {
+              ...prev,
+              shareUrl: buildChallengeShareUrl(window.location.origin + window.location.pathname, updated),
+              myCorrect: nextMyCorrect,
+              myAnswered: nextMyAnswered,
+              myDoneTimeSec: elapsed,
+              finished: true,
+            };
+          } else {
+            // Practice bot duel reward
+            const botOutcome = resolveDuelWinner({
+              myCorrect: nextMyCorrect,
+              myTimeSec: elapsed,
+              friendCorrect: prev.friendCorrect,
+              friendTimeSec: prev.friendDoneTimeSec || 20,
+              friendName: prev.friendName,
+            });
+            const bonus = botOutcome.winner === 'me' ? 10 : botOutcome.winner === 'tie' ? 5 : 2;
+            onPointsDelta(bonus, `Pràctica contra ${prev.friendName}`);
+            flashBanner(
+              botOutcome.winner === 'me'
+                ? `Has guanyat al ${prev.friendName}! +${bonus} pts de pràctica.`
+                : `Pràctica completada (${nextMyCorrect}/${prev.questions.length}) · +${bonus} pts.`,
+            );
+            playUiSound(botOutcome.winner === 'me' ? 'streak' : 'coin');
+            playMascotSound(profile.mascotId, botOutcome.winner === 'me' ? 'celebrating' : 'happy');
           }
-
-          const updated: ShareableChallenge = {
-            ...activeChallengeObj,
-            creatorScore: isCreator ? nextMyCorrect : activeChallengeObj.creatorScore,
-            creatorTimeSec: isCreator ? elapsed : activeChallengeObj.creatorTimeSec,
-            creatorMascotId: isCreator
-              ? profile.mascotId || 'none'
-              : activeChallengeObj.creatorMascotId,
-            creatorBlendColor: isCreator ? blendColor : activeChallengeObj.creatorBlendColor,
-            opponentName: !isCreator ? myFirstName : activeChallengeObj.opponentName,
-            opponentEmail: !isCreator ? myEmail : activeChallengeObj.opponentEmail,
-            opponentMascotId: !isCreator
-              ? profile.mascotId || 'none'
-              : activeChallengeObj.opponentMascotId,
-            opponentBlendColor: !isCreator ? blendColor : activeChallengeObj.opponentBlendColor,
-            opponentScore: !isCreator ? nextMyCorrect : activeChallengeObj.opponentScore,
-            opponentTimeSec: !isCreator ? elapsed : activeChallengeObj.opponentTimeSec,
-            participants: mergedParticipants,
-            settled: Boolean(activeChallengeObj.settled || settlement),
-            status: mergedParticipants.length >= 2 ? 'completed' : activeChallengeObj.status,
-          };
-
-          setActiveChallengeObj(updated);
-          void onSaveSharedChallenge(updated);
-          return {
-            ...prev,
-            shareUrl: buildChallengeShareUrl(window.location.origin + window.location.pathname, updated),
-            myCorrect: nextMyCorrect,
-            myAnswered: nextMyAnswered,
-            myDoneTimeSec: elapsed,
-            finished: true,
-          };
         }
 
         return {
@@ -611,7 +655,7 @@ export function ChallengesView({
           finished: isDone,
         };
       });
-    }, 520);
+    }, isFinalQuestion ? 750 : 950);
   };
 
   const settleListedChallenge = async (ch: ShareableChallenge) => {
@@ -627,6 +671,7 @@ export function ChallengesView({
       return;
     }
     onPointsDelta(settlement.pointsDelta, settlement.summaryText);
+    playUiSound(settlement.pointsDelta >= 0 ? 'streak' : 'error');
     const updated: ShareableChallenge = { ...ch, settled: true, status: 'completed' };
     await onSaveSharedChallenge(updated);
     flashBanner(settlement.summaryText);
@@ -637,6 +682,7 @@ export function ChallengesView({
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedId(ch.id);
+      playUiSound('click');
       flashBanner('Enllaç del repte copiat! Envia’l per xat, WhatsApp o a l’app Android.');
       window.setTimeout(() => setCopiedId((c) => (c === ch.id ? null : c)), 2500);
     } catch {
@@ -661,24 +707,6 @@ export function ChallengesView({
     await copyShareUrl(ch);
   };
 
-  const handleTryUnlockColor = (hexRaw: string) => {
-    const hex = hexRaw.trim().toUpperCase();
-    if (focusLockActive) {
-      flashBanner('Mode estudi actiu: acaba la sessió abans de fer compres a la botiga.');
-      return;
-    }
-    const res = onUnlockBlendColor(hex);
-    if (!res.ok) {
-      flashBanner(`Et falten punts! Cada color nou costa ${COLOR_UNLOCK_COST} pts.`);
-      return;
-    }
-    if (res.alreadyOwned) {
-      flashBanner(`Color ${hex} aplicat.`);
-    } else {
-      flashBanner(`Color ${hex} desbloquejat per ${COLOR_UNLOCK_COST} pts!`);
-    }
-  };
-
   const duelOutcome =
     duel && duel.finished && duel.friendAnswered >= duel.questions.length
       ? resolveDuelWinner({
@@ -691,8 +719,6 @@ export function ChallengesView({
       : null;
 
   const activeParticipants = activeChallengeObj ? getParticipantsList(activeChallengeObj) : [];
-  const customHexNormalized = customHexDraft.trim().toUpperCase();
-  const isCustomHexOwned = ownedBlendColors.includes(customHexNormalized);
 
   return (
     <div className="space-y-6 piu-enter">
@@ -870,8 +896,13 @@ export function ChallengesView({
               type="button"
               disabled={focusLockActive || freezes >= MAX_STREAK_FREEZES || spendable < STREAK_FREEZE_COST}
               onClick={() => {
-                onBuyStreakFreeze();
-                flashBanner('Has aconseguit un escut protector de ratxa!');
+                const res = onBuyStreakFreeze();
+                if (res && !res.ok) {
+                  flashBanner(res.error || 'No s’ha pogut comprar el congelador.');
+                } else {
+                  playUiSound('freeze');
+                  flashBanner('Has aconseguit un congelador de ratxa!');
+                }
               }}
               className="rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] text-[11px] font-bold px-3 py-1.5 disabled:opacity-45 cursor-pointer shrink-0"
             >
@@ -906,18 +937,16 @@ export function ChallengesView({
             <Trophy className="w-4 h-4" />
             Rànquing ({sortedRanking.length})
           </button>
-          <button
-            type="button"
-            onClick={() => setSubtab('botiga')}
-            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-extrabold cursor-pointer transition-colors ${
-              subtab === 'botiga'
-                ? 'bg-[#26364A] text-white dark:bg-[#F5C84C] dark:text-[#1E2B3B]'
-                : 'border border-[var(--piu-border)] bg-[var(--piu-canvas)] text-[var(--piu-text-muted)]'
-            }`}
-          >
-            <Palette className="w-4 h-4" />
-            Botiga i Mascotes
-          </button>
+          {onOpenTienda && (
+            <button
+              type="button"
+              onClick={onOpenTienda}
+              className="inline-flex items-center gap-2 rounded-xl border border-[#F5C84C] bg-[var(--piu-yellow-soft)] px-4 py-2 text-xs font-extrabold text-[var(--piu-navy)] cursor-pointer hover:brightness-95"
+            >
+              <Store className="w-4 h-4 text-[#D97706]" />
+              Ves a la Botiga
+            </button>
+          )}
         </div>
       </section>
 
@@ -1002,6 +1031,21 @@ export function ChallengesView({
                       </p>
                       <p className="text-[10px] text-[var(--piu-text-muted)]">punts</p>
                     </div>
+                    {!isMe && entry.email && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChallengeOpponentEmail(entry.email);
+                          setChallengeTitle(`Duel contra ${entry.displayName.split(' ')[0]}`);
+                          setSubtab('reptes');
+                          flashBanner(`Rival seleccionat: ${entry.displayName}`);
+                        }}
+                        className="rounded-lg bg-[#F5C84C] text-[#1E2B3B] px-2.5 py-1.5 text-[11px] font-bold hover:brightness-95 cursor-pointer hidden sm:inline-flex items-center gap-1"
+                      >
+                        <Swords className="w-3.5 h-3.5" />
+                        Repta
+                      </button>
+                    )}
                   </div>
                 </div>
               );
@@ -1010,354 +1054,7 @@ export function ChallengesView({
         </section>
       )}
 
-      {/* SUBTAB: BOTIGA I MASCOTES */}
-      {subtab === 'botiga' && (
-        <div className="space-y-5">
-          {focusLockActive && (
-            <div className="rounded-2xl border border-[#D97706]/50 bg-[var(--piu-yellow-soft)] px-4 py-3 text-xs font-bold text-[#92400E] dark:text-[#F5C84C] flex items-center gap-2">
-              <Lock className="w-4 h-4 shrink-0" />
-              <span>
-                Sessió d’estudi en marxa: la botiga està bloquejada fins que acabis el temporitzador.
-              </span>
-            </div>
-          )}
 
-          <section className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-            <div className="xl:col-span-2 rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-5 sm:p-6 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-lg font-extrabold text-[var(--piu-navy)]">
-                    Botiga de mascotes
-                  </h2>
-                  <p className="text-xs text-[var(--piu-text-muted)]">
-                    Comences sense mascota. Desbloqueja-les amb punts (no perds posició al rànquing!).
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1.5 rounded-xl bg-[var(--piu-yellow-soft)] px-3 py-1.5 text-xs font-extrabold text-[var(--piu-navy)] tabular-nums">
-                  <Coins className="w-4 h-4 text-[#D97706]" />
-                  {spendable} pts disponibles
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
-                {/* No Mascot Card */}
-                <div
-                  className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all ${
-                    (profile.mascotId || 'none') === 'none'
-                      ? 'border-[#55B8A7] bg-[var(--piu-teal-soft)]/50 ring-1 ring-[#55B8A7]/40'
-                      : 'border-[var(--piu-border)] bg-[var(--piu-canvas)]'
-                  }`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between mb-2">
-                      <span className="text-[11px] font-bold text-[var(--piu-text-muted)]">
-                        Predeterminat
-                      </span>
-                      {(profile.mascotId || 'none') === 'none' && (
-                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0F766E] dark:text-[#6EE7B7]">
-                          <Check className="w-3.5 h-3.5" />
-                          Activa
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex justify-center py-2">
-                      <MascotAvatar mascotId="none" size={86} roundedClassName="rounded-full" />
-                    </div>
-                    <h3 className="text-sm font-extrabold text-[var(--piu-navy)] text-center mt-1">
-                      Sense mascota
-                    </h3>
-                    <p className="text-[11px] text-[var(--piu-text-muted)] mt-1.5 leading-snug text-center">
-                      Perfil neutre clàssic i respostes directes a la IA sense frase inicial.
-                    </p>
-                  </div>
-                  {(profile.mascotId || 'none') === 'none' ? (
-                    <button
-                      type="button"
-                      disabled
-                      className="w-full rounded-xl bg-[#55B8A7]/20 text-[#0F766E] dark:text-[#6EE7B7] font-bold text-xs py-2"
-                    >
-                      Activa al perfil
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      disabled={focusLockActive}
-                      onClick={() => {
-                        onUpdateMascot({ mascotId: 'none', mascotName: 'Sense mascota' });
-                        flashBanner('Has tret la mascota del perfil.');
-                      }}
-                      className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface)] text-xs font-bold py-2 disabled:opacity-45 cursor-pointer"
-                    >
-                      <UserX className="w-3.5 h-3.5" />
-                      Desequipa
-                    </button>
-                  )}
-                </div>
-
-                {/* Catalog Mascots in Exact Order: PiuSavi (100), Borradog (500), Waka Paint (750), PlumaGrafica (1000), GATIA (5000) */}
-                {MASCOT_CATALOG.map((m) => {
-                  const isUnlocked = unlockedMascots.includes(m.id);
-                  const isEquipped = profile.mascotId === m.id;
-                  const canAfford = spendable >= m.cost;
-                  return (
-                    <div
-                      key={m.id}
-                      className={`rounded-2xl border p-4 flex flex-col justify-between gap-3 transition-all ${
-                        isEquipped
-                          ? 'border-[#55B8A7] bg-[var(--piu-teal-soft)]/50 ring-1 ring-[#55B8A7]/40'
-                          : 'border-[var(--piu-border)] bg-[var(--piu-canvas)]'
-                      }`}
-                    >
-                      <div>
-                        <div className="flex items-center justify-between mb-2">
-                          <span className="text-[11px] font-bold text-[#D97706] tabular-nums">
-                            {isUnlocked ? 'Desbloquejada' : `${m.cost} pts`}
-                          </span>
-                          {isEquipped ? (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#0F766E] dark:text-[#6EE7B7]">
-                              <Check className="w-3.5 h-3.5" />
-                              Activa
-                            </span>
-                          ) : !isUnlocked ? (
-                            <Lock className="w-3.5 h-3.5 text-[var(--piu-text-muted)]" />
-                          ) : null}
-                        </div>
-                        <div className="flex justify-center py-2">
-                          <MascotAvatar
-                            mascotId={m.id}
-                            variant={isEquipped ? 'happy' : 'static'}
-                            blendColor={isEquipped ? blendColor : '#FFFFFF'}
-                            blendStrength={isEquipped ? blendStrength : 0}
-                            size={86}
-                            floating={isEquipped}
-                            className={!isUnlocked ? 'grayscale-[45%] opacity-85' : ''}
-                          />
-                        </div>
-                        <h3 className="text-sm font-extrabold text-[var(--piu-navy)] text-center mt-1">
-                          {m.name}
-                        </h3>
-                        <p className="text-[11px] font-semibold text-[#55B8A7] text-center">
-                          {m.specialty}
-                        </p>
-                        <p className="text-[11px] text-[var(--piu-text-muted)] mt-1.5 leading-snug text-center">
-                          {m.description}
-                        </p>
-                      </div>
-
-                      {isEquipped ? (
-                        <button
-                          type="button"
-                          disabled
-                          className="w-full rounded-xl bg-[#55B8A7]/20 text-[#0F766E] dark:text-[#6EE7B7] font-bold text-xs py-2"
-                        >
-                          Equipada al perfil
-                        </button>
-                      ) : isUnlocked ? (
-                        <button
-                          type="button"
-                          disabled={focusLockActive}
-                          onClick={() => {
-                            onUpdateMascot({
-                              mascotId: m.id,
-                              mascotName: m.name,
-                            });
-                            flashBanner(`${m.name} equipada al perfil i a Estudi IA!`);
-                          }}
-                          className="w-full rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-xs py-2 hover:opacity-95 disabled:opacity-45 cursor-pointer"
-                        >
-                          Equipar
-                        </button>
-                      ) : (
-                        <button
-                          type="button"
-                          disabled={focusLockActive || !canAfford}
-                          onClick={() => {
-                            const ok = onUnlockMascot(m.id, m.cost);
-                            if (ok) flashBanner(`Has desbloquejat ${m.name}!`);
-                          }}
-                          className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl bg-[#F5C84C] text-[#1E2B3B] font-bold text-xs py-2 hover:brightness-95 disabled:opacity-45 cursor-pointer"
-                        >
-                          <Coins className="w-3.5 h-3.5" />
-                          Compra ({m.cost} pts)
-                        </button>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* GameMaker-style image_blend Color Customizer (Paid 100 pts per new color) */}
-            <div className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-5 space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Palette className="w-4 h-4 text-[#F5C84C]" />
-                  <h2 className="text-base font-extrabold text-[var(--piu-navy)]">
-                    Color image_blend
-                  </h2>
-                </div>
-                <span className="text-[11px] font-bold text-[#D97706]">
-                  {COLOR_UNLOCK_COST} pts / color
-                </span>
-              </div>
-              <p className="text-xs text-[var(--piu-text-muted)]">
-                L’original (`#FFFFFF`) és gratis. Cada color nou costa {COLOR_UNLOCK_COST} pts i queda desbloquejat per sempre.
-              </p>
-
-              <div className="flex flex-col items-center rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] py-5">
-                <MascotAvatar
-                  mascotId={profile.mascotId || 'none'}
-                  variant="writing"
-                  blendColor={blendColor}
-                  blendStrength={blendStrength}
-                  accessory={profile.mascotAccessory}
-                  size={108}
-                />
-                <p className="text-sm font-bold text-[var(--piu-navy)] mt-2">
-                  {profile.mascotName} · {activeMascotLabel}
-                </p>
-                <p className="text-[11px] font-mono text-[var(--piu-text-muted)]">
-                  {blendColor} · {blendStrength}%
-                </p>
-              </div>
-
-              <div className="space-y-3">
-                <div>
-                  <label className="text-xs font-semibold text-[var(--piu-text-muted)] block mb-1">
-                    Nom de la mascota
-                  </label>
-                  <div className="flex gap-2">
-                    <input
-                      type="text"
-                      value={mascotNameDraft}
-                      disabled={focusLockActive}
-                      onChange={(e) => setMascotNameDraft(e.target.value)}
-                      className="flex-1 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-1.5 text-sm"
-                    />
-                    <button
-                      type="button"
-                      disabled={focusLockActive}
-                      onClick={() => {
-                        onUpdateMascot({ mascotName: mascotNameDraft.trim() || activeMascotLabel });
-                        flashBanner('Nom de la mascota desat.');
-                      }}
-                      className="rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] text-xs font-bold px-3 py-1.5 disabled:opacity-45 cursor-pointer"
-                    >
-                      Desa
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <p className="text-xs font-semibold text-[var(--piu-text-muted)] mb-1.5">
-                    Presets de tint (#FFFFFF gratis, la resta {COLOR_UNLOCK_COST} pts)
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {IMAGE_BLEND_PRESETS.map((preset) => {
-                      const hex = preset.hex.toUpperCase();
-                      const isOwned = ownedBlendColors.includes(hex);
-                      const isSelected = blendColor === hex;
-                      return (
-                        <button
-                          key={preset.id}
-                          type="button"
-                          disabled={focusLockActive}
-                          onClick={() => handleTryUnlockColor(hex)}
-                          aria-label={`${preset.label} (${isOwned ? 'Desbloquejat' : `${COLOR_UNLOCK_COST} pts`})`}
-                          title={`${preset.label} · ${isOwned ? 'Desbloquejat' : `${COLOR_UNLOCK_COST} pts`}`}
-                          className={`relative w-8 h-8 rounded-full border-2 cursor-pointer transition-transform disabled:opacity-45 ${
-                            isSelected
-                              ? 'border-[#26364A] dark:border-white scale-110'
-                              : 'border-[var(--piu-border)]'
-                          }`}
-                          style={{ backgroundColor: preset.hex }}
-                        >
-                          {!isOwned && (
-                            <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-[#26364A] text-white flex items-center justify-center">
-                              <Lock className="w-2.5 h-2.5" />
-                            </span>
-                          )}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {/* Explicit Custom Color Picker with Buy/Apply button so dragging never double-charges */}
-                <div className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-2.5 flex items-center gap-2.5">
-                  <input
-                    type="color"
-                    value={customHexDraft}
-                    disabled={focusLockActive}
-                    onChange={(e) => setCustomHexDraft(e.target.value.toUpperCase())}
-                    className="w-9 h-9 rounded-lg cursor-pointer border-0 bg-transparent shrink-0"
-                    title="Tria un color personalitzat"
-                  />
-                  <div className="min-w-0 flex-1">
-                    <p className="text-[11px] font-mono font-bold text-[var(--piu-navy)]">
-                      {customHexNormalized}
-                    </p>
-                    <p className="text-[10px] text-[var(--piu-text-muted)]">
-                      {isCustomHexOwned ? 'Color ja desbloquejat' : `Color nou: ${COLOR_UNLOCK_COST} pts`}
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    disabled={
-                      focusLockActive || (!isCustomHexOwned && spendable < COLOR_UNLOCK_COST)
-                    }
-                    onClick={() => handleTryUnlockColor(customHexNormalized)}
-                    className="rounded-lg bg-[#F5C84C] text-[#1E2B3B] text-[11px] font-bold px-2.5 py-1.5 disabled:opacity-45 cursor-pointer shrink-0"
-                  >
-                    {isCustomHexOwned ? 'Aplica' : `Desbloqueja (${COLOR_UNLOCK_COST})`}
-                  </button>
-                </div>
-
-                <div>
-                  <div className="flex justify-between text-xs font-semibold text-[var(--piu-text-muted)] mb-1">
-                    <span>Intensitat del tint</span>
-                    <span className="tabular-nums font-mono">{blendStrength}%</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={0}
-                    max={100}
-                    value={blendStrength}
-                    disabled={focusLockActive}
-                    onChange={(e) =>
-                      onUpdateMascot({ mascotBlendStrength: Number(e.target.value) })
-                    }
-                    className="w-full accent-[#55B8A7] cursor-pointer"
-                  />
-                </div>
-
-                <div>
-                  <p className="text-xs font-semibold text-[var(--piu-text-muted)] mb-1.5">
-                    Accessori
-                  </p>
-                  <div className="flex flex-wrap gap-1.5">
-                    {ACCESSORY_OPTIONS.map((acc) => (
-                      <button
-                        key={acc.id}
-                        type="button"
-                        disabled={focusLockActive}
-                        onClick={() => onUpdateMascot({ mascotAccessory: acc.id })}
-                        className={`rounded-lg border px-2.5 py-1 text-xs font-semibold cursor-pointer disabled:opacity-45 ${
-                          profile.mascotAccessory === acc.id
-                            ? 'border-[#F5C84C] bg-[var(--piu-yellow-soft)] text-[var(--piu-navy)]'
-                            : 'border-[var(--piu-border)] text-[var(--piu-text-muted)]'
-                        }`}
-                      >
-                        {acc.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </div>
-          </section>
-        </div>
-      )}
 
       {/* SUBTAB: REPTES I DUELS */}
       {subtab === 'reptes' && (
@@ -1590,15 +1287,26 @@ export function ChallengesView({
                         <option value={5}>5 preguntes completes</option>
                       </select>
                     </div>
-                    <button
-                      type="button"
-                      disabled={subjectsWithQuiz.length === 0}
-                      onClick={() => void createAndStartShareableChallenge()}
-                      className="inline-flex items-center gap-2 rounded-xl bg-[#F5C84C] text-[#1E2B3B] font-bold text-sm px-5 py-2.5 hover:brightness-95 disabled:opacity-45 cursor-pointer"
-                    >
-                      <Swords className="w-4 h-4" />
-                      Crea i comença el repte
-                    </button>
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={subjectsWithQuiz.length === 0}
+                        onClick={() => void createAndStartShareableChallenge()}
+                        className="inline-flex items-center gap-2 rounded-xl bg-[#F5C84C] text-[#1E2B3B] font-bold text-sm px-5 py-2.5 hover:brightness-95 disabled:opacity-45 cursor-pointer"
+                      >
+                        <Swords className="w-4 h-4" />
+                        Crea i comença el repte
+                      </button>
+                      <button
+                        type="button"
+                        disabled={subjectsWithQuiz.length === 0}
+                        onClick={startBotPracticeDuel}
+                        className="inline-flex items-center gap-2 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-surface)] text-[var(--piu-navy)] font-bold text-sm px-4 py-2.5 hover:bg-[var(--piu-surface-muted)] disabled:opacity-45 cursor-pointer"
+                      >
+                        <Bot className="w-4 h-4 text-[#55B8A7]" />
+                        Practica contra Bot
+                      </button>
+                    </div>
                   </div>
                 ) : (
                   <div className="space-y-4 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-4">
@@ -1653,9 +1361,15 @@ export function ChallengesView({
 
                     {!duel.finished ? (
                       <div className="space-y-3 pt-2">
-                        <p className="text-xs font-mono text-[var(--piu-text-muted)] tabular-nums">
-                          Pregunta {duel.currentIndex + 1} de {duel.questions.length}
-                        </p>
+                        <div className="flex items-center justify-between text-xs font-mono text-[var(--piu-text-muted)] tabular-nums">
+                          <span>
+                            Pregunta {duel.currentIndex + 1} de {duel.questions.length}
+                          </span>
+                          <span className="inline-flex items-center gap-1 font-bold text-[var(--piu-navy)]">
+                            <Clock className="w-3.5 h-3.5 text-[#55B8A7]" />
+                            {duelElapsedSec}s
+                          </span>
+                        </div>
                         <p className="text-sm font-bold text-[var(--piu-navy)]">
                           {duel.questions[duel.currentIndex].question}
                         </p>
@@ -1682,6 +1396,11 @@ export function ChallengesView({
                             );
                           })}
                         </div>
+                        {duelPicked !== null && duel.questions[duel.currentIndex].explanation && (
+                          <p className="text-[11px] rounded-lg bg-[var(--piu-surface)] border border-[var(--piu-border)] px-3 py-2 text-[var(--piu-text-muted)]">
+                            {duel.questions[duel.currentIndex].explanation}
+                          </p>
+                        )}
                       </div>
                     ) : (
                       <div className="text-center space-y-3 py-2">
@@ -1779,16 +1498,28 @@ export function ChallengesView({
                           </div>
                         )}
 
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDuel(null);
-                            setActiveChallengeObj(null);
-                          }}
-                          className="rounded-xl border border-[var(--piu-border)] text-xs font-semibold px-4 py-2 cursor-pointer"
-                        >
-                          Tornar als reptes
-                        </button>
+                        <div className="flex flex-wrap items-center justify-center gap-2">
+                          {!duel.isRealChallenge && (
+                            <button
+                              type="button"
+                              onClick={startBotPracticeDuel}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-[#55B8A7] text-white text-xs font-bold px-4 py-2 cursor-pointer"
+                            >
+                              <RotateCcw className="w-3.5 h-3.5" />
+                              Revenja contra Bot
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDuel(null);
+                              setActiveChallengeObj(null);
+                            }}
+                            className="rounded-xl border border-[var(--piu-border)] text-xs font-semibold px-4 py-2 cursor-pointer"
+                          >
+                            Tornar als reptes
+                          </button>
+                        </div>
                       </div>
                     )}
                   </div>
@@ -1796,13 +1527,34 @@ export function ChallengesView({
 
                 {sharedChallenges.length > 0 && (
                   <div className="space-y-2 pt-2">
-                    <p className="text-xs font-bold text-[var(--piu-navy)]">
-                      Els teus reptes compartits ({sharedChallenges.length})
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs font-bold text-[var(--piu-navy)]">
+                        Els teus reptes compartits ({filteredSharedChallenges.length}/{sharedChallenges.length})
+                      </p>
+                      <div className="flex gap-1 rounded-lg bg-[var(--piu-surface-muted)] p-0.5 text-[11px]">
+                        {(['tots', 'pendents', 'completats'] as const).map((f) => (
+                          <button
+                            key={f}
+                            type="button"
+                            onClick={() => setChallengeFilter(f)}
+                            className={`rounded-md px-2 py-1 font-bold cursor-pointer ${
+                              challengeFilter === f
+                                ? 'bg-[var(--piu-surface)] text-[var(--piu-navy)] shadow-2xs'
+                                : 'text-[var(--piu-text-muted)]'
+                            }`}
+                          >
+                            {f === 'tots' ? 'Tots' : f === 'pendents' ? 'Pendents' : 'Completats'}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <div className="space-y-2 max-h-64 overflow-y-auto piu-scroll">
-                      {sharedChallenges.map((ch) => {
+                      {filteredSharedChallenges.map((ch) => {
                         const participants = getParticipantsList(ch);
                         const canSettle = !ch.settled && participants.length >= 2;
+                        const isMine =
+                          !ch.creatorEmail ||
+                          ch.creatorEmail.toLowerCase() === (profile.email || '').toLowerCase();
                         return (
                           <div
                             key={ch.id}
@@ -1827,6 +1579,15 @@ export function ChallengesView({
                                   className="rounded-lg bg-[#55B8A7] text-white font-bold px-2.5 py-1.5 cursor-pointer"
                                 >
                                   Calcula punts
+                                </button>
+                              )}
+                              {ch.status !== 'completed' && (
+                                <button
+                                  type="button"
+                                  onClick={() => playInvitedChallenge(ch)}
+                                  className="rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] text-[var(--piu-navy)] font-bold px-2.5 py-1.5 cursor-pointer"
+                                >
+                                  Juga
                                 </button>
                               )}
                               <button
@@ -1858,6 +1619,16 @@ export function ChallengesView({
                                 >
                                   <Send className="w-3 h-3" />
                                   Xat
+                                </button>
+                              )}
+                              {isMine && onDeleteSharedChallenge && (
+                                <button
+                                  type="button"
+                                  onClick={() => void onDeleteSharedChallenge(ch.id)}
+                                  aria-label={`Elimina ${ch.title}`}
+                                  className="p-1.5 rounded-lg text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/35 cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" />
                                 </button>
                               )}
                             </div>

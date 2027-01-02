@@ -32,10 +32,12 @@ import type {
   ConceptMapDocument,
   OutlineDocument,
   QuizQuestion,
+  SavedConceptMap,
   StudyNote,
   SubjectData,
   UserProfile,
 } from '../../types/piu';
+import { ConceptMapEditor } from '../ConceptMapEditor';
 import { MascotAvatar } from '../MascotAvatar';
 import { RichText } from '../RichText';
 import { TypingText } from '../TypingText';
@@ -86,6 +88,9 @@ interface AiStudioViewProps {
   onUpsertChatThread: (thread: AiChatThread) => void;
   onDeleteChatThread: (chatId: string) => void;
   onSaveGeneratedNote: (note: StudyNote) => void;
+  savedConceptMaps?: SavedConceptMap[];
+  onSaveConceptMap?: (map: SavedConceptMap) => void;
+  onDeleteConceptMap?: (mapId: string) => void;
   onOpenOrganizedNote?: (subjectId: string) => void;
   onLaunchPendingQuiz: () => void;
   onRunChat: (params: {
@@ -172,6 +177,9 @@ export function AiStudioView({
   onUpsertChatThread,
   onDeleteChatThread,
   onSaveGeneratedNote,
+  savedConceptMaps = [],
+  onSaveConceptMap,
+  onDeleteConceptMap,
   onOpenOrganizedNote,
   onLaunchPendingQuiz,
   onRunChat,
@@ -246,12 +254,7 @@ export function AiStudioView({
 
   const [editableOutline, setEditableOutline] = useState<OutlineDocument | null>(null);
   const [editableMap, setEditableMap] = useState<ConceptMapDocument | null>(null);
-  const [selectedMapNodeId, setSelectedMapNodeId] = useState<string | null>(null);
-  const [connectFromId, setConnectFromId] = useState<string>('');
-  const [connectToId, setConnectToId] = useState<string>('');
-  const [connectLabel, setConnectLabel] = useState<string>('es relaciona amb');
-  const draggingNodeRef = useRef<{ id: string; startX: number; startY: number } | null>(null);
-  const svgMapRef = useRef<SVGSVGElement | null>(null);
+  const [showMapEditor, setShowMapEditor] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -309,12 +312,9 @@ export function AiStudioView({
     if (generatedConceptMap) {
       const cloned: ConceptMapDocument = JSON.parse(JSON.stringify(generatedConceptMap));
       setEditableMap(cloned);
-      setSelectedMapNodeId(cloned.nodes[0]?.id || null);
-      setConnectFromId(cloned.nodes[0]?.id || '');
-      setConnectToId(cloned.nodes[1]?.id || cloned.nodes[0]?.id || '');
+      setShowMapEditor(true);
     } else {
       setEditableMap(null);
-      setSelectedMapNodeId(null);
     }
   }, [generatedConceptMap]);
 
@@ -1162,7 +1162,51 @@ export function AiStudioView({
                     </p>
                   </button>
                 ))}
+                <button
+                  type="button"
+                  onClick={() => setShowMapEditor((v) => !v)}
+                  className={`rounded-2xl border p-4 text-left transition-colors cursor-pointer ${
+                    showMapEditor
+                      ? 'border-[#55B8A7] bg-[var(--piu-teal-soft)]'
+                      : 'border-[var(--piu-border)] bg-[var(--piu-surface)] hover:bg-[var(--piu-surface-muted)]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-sm font-bold text-[var(--piu-navy)]">Editor de mapes IA</h3>
+                    <Link2 className="w-4 h-4 text-[#55B8A7]" />
+                  </div>
+                  <p className="text-xs text-[var(--piu-text-muted)] mt-1 leading-relaxed">
+                    Crea, edita, exporta PNG/SVG i guarda mapes conceptuals al núvol.
+                  </p>
+                </button>
               </div>
+
+              {showMapEditor && (
+                <ConceptMapEditor
+                  subjectId={activeSubject?.id || 'matematiques'}
+                  subjects={subjects}
+                  notes={notes}
+                  course={profile.course}
+                  languageName={langMeta.aiName}
+                  initialMap={editableMap}
+                  savedMaps={savedConceptMaps}
+                  onSaveMapToCloud={(m) => onSaveConceptMap?.(m)}
+                  onDeleteSavedMap={(id) => onDeleteConceptMap?.(id)}
+                  onSaveAsNote={(m) => {
+                    onSaveGeneratedNote({
+                      id: `note-map-${Date.now()}`,
+                      title: m.title || 'Mapa conceptual',
+                      subjectId: activeSubject?.id || 'matematiques',
+                      topic: selectedNotes[0]?.topic || 'Mapa conceptual',
+                      fileType: 'resum',
+                      content: serializeMapToMarkdown(m),
+                      sourceLabel: 'Editor de mapes conceptuals IA',
+                      uploadedAt: new Date().toISOString().slice(0, 10),
+                      aiExtractable: true,
+                    });
+                  }}
+                />
+              )}
 
               {pendingQuiz && (
                 <div className="rounded-2xl border border-[#F5C84C] bg-[var(--piu-yellow-soft)] px-4 py-3.5 flex flex-wrap items-center justify-between gap-3">
@@ -1448,337 +1492,7 @@ export function AiStudioView({
                     </div>
                   )}
 
-                  {/* Interactive SVG Concept Map Editor */}
-                  {editableMap && (
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                        <span className="text-[var(--piu-text-muted)]">
-                          Arrossega els conceptes per organitzar-los o fes clic per editar-los.
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const newId = `node-${Date.now()}`;
-                            const newNode = {
-                              id: newId,
-                              label: 'Nou concepte',
-                              x: 160 + (editableMap.nodes.length % 4) * 140,
-                              y: 90 + Math.floor(editableMap.nodes.length / 4) * 110,
-                              color: '#55B8A7',
-                            };
-                            setEditableMap((prev) =>
-                              prev ? { ...prev, nodes: [...prev.nodes, newNode] } : prev,
-                            );
-                            setSelectedMapNodeId(newId);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-[#55B8A7] text-white font-bold px-3 py-1.5 cursor-pointer"
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          Afegeix node
-                        </button>
-                      </div>
-
-                      <div className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] overflow-hidden">
-                        <svg
-                          ref={svgMapRef}
-                          viewBox="0 0 760 440"
-                          className="w-full h-[360px] sm:h-[420px] select-none touch-none"
-                          onPointerMove={(e) => {
-                            const drag = draggingNodeRef.current;
-                            const svg = svgMapRef.current;
-                            if (!drag || !svg) return;
-                            const rect = svg.getBoundingClientRect();
-                            const x = Math.max(70, Math.min(690, ((e.clientX - rect.left) / rect.width) * 760));
-                            const y = Math.max(36, Math.min(404, ((e.clientY - rect.top) / rect.height) * 440));
-                            setEditableMap((prev) =>
-                              prev
-                                ? {
-                                    ...prev,
-                                    nodes: prev.nodes.map((n) =>
-                                      n.id === drag.id ? { ...n, x: Math.round(x), y: Math.round(y) } : n,
-                                    ),
-                                  }
-                                : prev,
-                            );
-                          }}
-                          onPointerUp={() => {
-                            draggingNodeRef.current = null;
-                          }}
-                          onPointerLeave={() => {
-                            draggingNodeRef.current = null;
-                          }}
-                        >
-                          <defs>
-                            <marker
-                              id="piu-arrow"
-                              viewBox="0 0 10 10"
-                              refX="9"
-                              refY="5"
-                              markerWidth="6"
-                              markerHeight="6"
-                              orient="auto-start-reverse"
-                            >
-                              <path d="M 0 1 L 10 5 L 0 9 z" fill="#55B8A7" />
-                            </marker>
-                          </defs>
-
-                          {editableMap.edges.map((edge) => {
-                            const fromNode = editableMap.nodes.find((n) => n.id === edge.from);
-                            const toNode = editableMap.nodes.find((n) => n.id === edge.to);
-                            if (!fromNode || !toNode) return null;
-                            const midX = (fromNode.x + toNode.x) / 2;
-                            const midY = (fromNode.y + toNode.y) / 2;
-                            return (
-                              <g key={edge.id}>
-                                <line
-                                  x1={fromNode.x}
-                                  y1={fromNode.y}
-                                  x2={toNode.x}
-                                  y2={toNode.y}
-                                  stroke="#55B8A7"
-                                  strokeWidth="2"
-                                  strokeOpacity="0.7"
-                                  markerEnd="url(#piu-arrow)"
-                                />
-                                {edge.label && (
-                                  <g>
-                                    <rect
-                                      x={midX - Math.min(75, edge.label.length * 3.4 + 8)}
-                                      y={midY - 10}
-                                      width={Math.min(150, edge.label.length * 6.8 + 16)}
-                                      height={20}
-                                      rx="6"
-                                      fill="var(--piu-surface)"
-                                      stroke="var(--piu-border)"
-                                    />
-                                    <text
-                                      x={midX}
-                                      y={midY + 3.5}
-                                      textAnchor="middle"
-                                      fontSize="10"
-                                      fontWeight="600"
-                                      fill="var(--piu-text-muted)"
-                                    >
-                                      {edge.label.slice(0, 22)}
-                                    </text>
-                                  </g>
-                                )}
-                              </g>
-                            );
-                          })}
-
-                          {editableMap.nodes.map((node) => {
-                            const isSelected = selectedMapNodeId === node.id;
-                            const width = Math.max(118, Math.min(180, node.label.length * 7.2 + 28));
-                            return (
-                              <g
-                                key={node.id}
-                                transform={`translate(${node.x}, ${node.y})`}
-                                className="cursor-grab active:cursor-grabbing"
-                                onPointerDown={(e) => {
-                                  e.stopPropagation();
-                                  setSelectedMapNodeId(node.id);
-                                  draggingNodeRef.current = { id: node.id, startX: node.x, startY: node.y };
-                                }}
-                              >
-                                <rect
-                                  x={-width / 2}
-                                  y={-22}
-                                  width={width}
-                                  height={44}
-                                  rx="12"
-                                  fill="var(--piu-surface)"
-                                  stroke={isSelected ? '#F5C84C' : node.color || '#55B8A7'}
-                                  strokeWidth={isSelected ? '3' : '2'}
-                                />
-                                <text
-                                  x="0"
-                                  y="4"
-                                  textAnchor="middle"
-                                  fontSize="12"
-                                  fontWeight="700"
-                                  fill="var(--piu-navy)"
-                                >
-                                  {node.label.slice(0, 24)}
-                                </text>
-                              </g>
-                            );
-                          })}
-                        </svg>
-                      </div>
-
-                      {/* Node & Edge Inspector */}
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                        {(() => {
-                          const sel = editableMap.nodes.find((n) => n.id === selectedMapNodeId);
-                          if (!sel) return null;
-                          return (
-                            <div className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-3 space-y-2">
-                              <div className="flex items-center justify-between">
-                                <span className="font-bold text-[var(--piu-navy)]">Edita node</span>
-                                {editableMap.nodes.length > 1 && (
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      setEditableMap((prev) =>
-                                        prev
-                                          ? {
-                                              ...prev,
-                                              nodes: prev.nodes.filter((n) => n.id !== sel.id),
-                                              edges: prev.edges.filter(
-                                                (ed) => ed.from !== sel.id && ed.to !== sel.id,
-                                              ),
-                                            }
-                                          : prev,
-                                      );
-                                      setSelectedMapNodeId(null);
-                                    }}
-                                    className="text-red-500 font-semibold hover:underline cursor-pointer"
-                                  >
-                                    Elimina node
-                                  </button>
-                                )}
-                              </div>
-                              <input
-                                type="text"
-                                value={sel.label}
-                                onChange={(e) =>
-                                  setEditableMap((prev) =>
-                                    prev
-                                      ? {
-                                          ...prev,
-                                          nodes: prev.nodes.map((n) =>
-                                            n.id === sel.id ? { ...n, label: e.target.value } : n,
-                                          ),
-                                        }
-                                      : prev,
-                                  )
-                                }
-                                className="w-full rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] px-2.5 py-1.5 text-xs font-semibold"
-                              />
-                              <div className="flex items-center gap-1.5">
-                                {['#55B8A7', '#F5C84C', '#2563EB', '#EC4899', '#16A34A'].map((col) => (
-                                  <button
-                                    key={col}
-                                    type="button"
-                                    onClick={() =>
-                                      setEditableMap((prev) =>
-                                        prev
-                                          ? {
-                                              ...prev,
-                                              nodes: prev.nodes.map((n) =>
-                                                n.id === sel.id ? { ...n, color: col } : n,
-                                              ),
-                                            }
-                                          : prev,
-                                      )
-                                    }
-                                    className={`w-5 h-5 rounded-full border cursor-pointer ${
-                                      sel.color === col ? 'ring-2 ring-[var(--piu-navy)]' : ''
-                                    }`}
-                                    style={{ backgroundColor: col }}
-                                  />
-                                ))}
-                              </div>
-                            </div>
-                          );
-                        })()}
-
-                        <div className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-3 space-y-2">
-                          <p className="font-bold text-[var(--piu-navy)] flex items-center gap-1.5">
-                            <Link2 className="w-3.5 h-3.5 text-[#55B8A7]" />
-                            Connecta dos nodes
-                          </p>
-                          <div className="grid grid-cols-2 gap-1.5">
-                            <select
-                              value={connectFromId}
-                              onChange={(e) => setConnectFromId(e.target.value)}
-                              className="rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] px-2 py-1 text-[11px]"
-                            >
-                              {editableMap.nodes.map((n) => (
-                                <option key={n.id} value={n.id}>
-                                  {n.label}
-                                </option>
-                              ))}
-                            </select>
-                            <select
-                              value={connectToId}
-                              onChange={(e) => setConnectToId(e.target.value)}
-                              className="rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] px-2 py-1 text-[11px]"
-                            >
-                              {editableMap.nodes.map((n) => (
-                                <option key={n.id} value={n.id}>
-                                  {n.label}
-                                </option>
-                              ))}
-                            </select>
-                          </div>
-                          <div className="flex gap-1.5">
-                            <input
-                              type="text"
-                              value={connectLabel}
-                              onChange={(e) => setConnectLabel(e.target.value)}
-                              placeholder="Etiqueta de relació"
-                              className="flex-1 rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] px-2 py-1 text-[11px]"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!connectFromId || !connectToId || connectFromId === connectToId) return;
-                                setEditableMap((prev) =>
-                                  prev
-                                    ? {
-                                        ...prev,
-                                        edges: [
-                                          ...prev.edges,
-                                          {
-                                            id: `edge-${Date.now()}`,
-                                            from: connectFromId,
-                                            to: connectToId,
-                                            label: connectLabel.trim() || 'connecta amb',
-                                          },
-                                        ],
-                                      }
-                                    : prev,
-                                );
-                              }}
-                              className="rounded-lg bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold px-2.5 py-1 text-[11px] cursor-pointer"
-                            >
-                              Connectar
-                            </button>
-                          </div>
-                          {editableMap.edges.length > 0 && (
-                            <div className="flex flex-wrap gap-1 pt-1 max-h-16 overflow-y-auto">
-                              {editableMap.edges.map((ed) => {
-                                const fn = editableMap.nodes.find((n) => n.id === ed.from)?.label || '';
-                                const tn = editableMap.nodes.find((n) => n.id === ed.to)?.label || '';
-                                return (
-                                  <button
-                                    key={ed.id}
-                                    type="button"
-                                    onClick={() =>
-                                      setEditableMap((prev) =>
-                                        prev
-                                          ? { ...prev, edges: prev.edges.filter((x) => x.id !== ed.id) }
-                                          : prev,
-                                      )
-                                    }
-                                    title="Clica per eliminar aquesta connexió"
-                                    className="inline-flex items-center gap-1 rounded-md border border-[var(--piu-border)] bg-[var(--piu-surface)] px-1.5 py-0.5 text-[10px] hover:border-red-400 cursor-pointer"
-                                  >
-                                    <span className="truncate max-w-[140px]">
-                                      {fn} → {tn}
-                                    </span>
-                                    <X className="w-2.5 h-2.5 text-red-500" />
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                  {/* Concept maps are now edited in the full ConceptMapEditor above */}
 
                   {!editableOutline && !editableMap && generatedText && (
                     <div className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-4 sm:p-5">

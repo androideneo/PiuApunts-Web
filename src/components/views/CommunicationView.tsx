@@ -7,6 +7,7 @@ import {
   Mail,
   MessageSquarePlus,
   Paperclip,
+  Reply,
   Search,
   Send,
   Smile,
@@ -18,6 +19,7 @@ import { findPublicProfileByEmail, subscribeDirectChatMessages } from '../../lib
 import type { ChatAttachment, ChatMessage, ConversationThread, SubjectData } from '../../types/piu';
 import { validateEmailFormat } from '../../utils/academicLogic';
 import { makeEmailChatId } from '../../utils/gamification';
+import { playNotificationSound, playUiSound } from '../../utils/soundManager';
 import { MascotAvatar } from '../MascotAvatar';
 import { RichText } from '../RichText';
 
@@ -34,7 +36,13 @@ interface CommunicationViewProps {
     threadId: string,
     text: string,
     attachment?: ChatAttachment,
-    extra?: { challengeUrl?: string; challengeTitle?: string },
+    extra?: {
+      challengeUrl?: string;
+      challengeTitle?: string;
+      replyToId?: string;
+      replyToText?: string;
+      replyToSender?: string;
+    },
   ) => void;
   onAppendIncomingMessage?: (
     threadId: string,
@@ -49,6 +57,11 @@ interface CommunicationViewProps {
 }
 
 const QUICK_EMOJIS = ['😊', '👏', '🔥', '📚', '✅', '💡', '🎯', '🚀', '👍', '😄'];
+const TEACHER_QUICK_PROMPTS = [
+  "Pots explicar-me aquest tema pas a pas?",
+  "Què entrarà a l'examen?",
+  "Em poses un exercici de pràctica?",
+];
 
 export function CommunicationView({
   myEmail,
@@ -71,6 +84,7 @@ export function CommunicationView({
   const [input, setInput] = useState('');
   const [showEmoji, setShowEmoji] = useState(false);
   const [pendingAttachment, setPendingAttachment] = useState<ChatAttachment | null>(null);
+  const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [typingThreadIds, setTypingThreadIds] = useState<string[]>([]);
 
   // New chat by email modal state
@@ -82,6 +96,12 @@ export function CommunicationView({
 
   const fileRef = useRef<HTMLInputElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
+  const onSyncRef = useRef(onSyncCloudMessages);
+  const seenMsgIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    onSyncRef.current = onSyncCloudMessages;
+  }, [onSyncCloudMessages]);
 
   const visibleThreads = threads.filter((t) => {
     if (filterKind !== 'tots' && t.kind !== filterKind) return false;
@@ -121,14 +141,24 @@ export function CommunicationView({
 
   // Real-time Firestore listener for email-based cloud chats (WhatsApp-style)
   useEffect(() => {
-    if (!hasCloudSession || !activeThread?.isCloudSynced || !myEmail || !onSyncCloudMessages) return;
-    const unsub = subscribeDirectChatMessages(activeThread.id, myEmail, (cloudMsgs) => {
+    if (!hasCloudSession || !activeThread?.isCloudSynced || !myEmail) return undefined;
+    const threadId = activeThread.id;
+    let primed = false;
+    const unsub = subscribeDirectChatMessages(threadId, myEmail, (cloudMsgs) => {
       if (cloudMsgs.length > 0) {
-        onSyncCloudMessages(activeThread.id, cloudMsgs);
+        if (primed) {
+          const hasNewIncoming = cloudMsgs.some(
+            (m) => m.sender === 'other' && !seenMsgIdsRef.current.has(m.id),
+          );
+          if (hasNewIncoming) playNotificationSound();
+        }
+        cloudMsgs.forEach((m) => seenMsgIdsRef.current.add(m.id));
+        primed = true;
+        onSyncRef.current?.(threadId, cloudMsgs);
       }
     });
     return () => unsub();
-  }, [hasCloudSession, activeThread?.id, activeThread?.isCloudSynced, myEmail, onSyncCloudMessages]);
+  }, [hasCloudSession, activeThread?.id, activeThread?.isCloudSynced, myEmail]);
 
   const handleTeacherReply = async (thread: ConversationThread, messageText: string) => {
     if (!onAppendIncomingMessage) return;
@@ -171,6 +201,7 @@ export function CommunicationView({
           ? data.reply.trim()
           : 'Revisa els conceptes bàsics del tema i envia-m’ho concretat pas a pas si et queda algun dubte.';
       onAppendIncomingMessage(thread.id, thread.name, thread.email || '', replyText);
+      playNotificationSound();
     } catch {
       onAppendIncomingMessage(
         thread.id,
@@ -192,9 +223,18 @@ export function CommunicationView({
       currentThread.id,
       messageText,
       pendingAttachment || undefined,
+      replyingTo
+        ? {
+            replyToId: replyingTo.id,
+            replyToText: replyingTo.text.slice(0, 140),
+            replyToSender: replyingTo.sender === 'me' ? 'Tu' : replyingTo.senderName || currentThread.name,
+          }
+        : undefined,
     );
+    playUiSound('click');
     setInput('');
     setPendingAttachment(null);
+    setReplyingTo(null);
     setShowEmoji(false);
 
     if (currentThread.kind === 'professor') {
@@ -503,8 +543,18 @@ export function CommunicationView({
                   return (
                     <div
                       key={msg.id}
-                      className={`flex ${isMe ? 'justify-end' : 'justify-start'} piu-enter`}
+                      className={`group flex ${isMe ? 'justify-end' : 'justify-start'} items-end gap-1.5 piu-enter`}
                     >
+                      {isMe && (
+                        <button
+                          type="button"
+                          onClick={() => setReplyingTo(msg)}
+                          aria-label="Respon a aquest missatge"
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-lg bg-[var(--piu-surface)]/90 text-[var(--piu-text-muted)] hover:text-[var(--piu-navy)] cursor-pointer transition-opacity"
+                        >
+                          <Reply className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                       <div
                         className={`max-w-[82%] sm:max-w-[70%] rounded-2xl px-3.5 py-2.5 text-sm shadow-2xs ${
                           isMe
@@ -512,6 +562,15 @@ export function CommunicationView({
                             : 'bg-white dark:bg-[#202C33] text-[#111B21] dark:text-[#E9EDEF] rounded-tl-xs'
                         }`}
                       >
+                        {msg.replyToText && (
+                          <div className="mb-1.5 rounded-lg border-s-2 border-[#00A884] bg-black/5 dark:bg-white/10 px-2.5 py-1 text-[11px]">
+                            <p className="font-bold text-[#0F766E] dark:text-[#6EE7B7]">
+                              {msg.replyToSender || 'Missatge'}
+                            </p>
+                            <p className="truncate opacity-80">{msg.replyToText}</p>
+                          </div>
+                        )}
+
                         {isMe ? (
                           <p className="whitespace-pre-wrap break-words">{msg.text}</p>
                         ) : (
@@ -560,6 +619,16 @@ export function CommunicationView({
                           )}
                         </div>
                       </div>
+                      {!isMe && (
+                        <button
+                          type="button"
+                          onClick={() => setReplyingTo(msg)}
+                          aria-label="Respon a aquest missatge"
+                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-lg bg-[var(--piu-surface)]/90 text-[var(--piu-text-muted)] hover:text-[var(--piu-navy)] cursor-pointer transition-opacity"
+                        >
+                          <Reply className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   );
                 })}
@@ -601,6 +670,39 @@ export function CommunicationView({
                         {em}
                       </button>
                     ))}
+                  </div>
+                )}
+
+                {activeThread.kind === 'professor' && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {TEACHER_QUICK_PROMPTS.map((chip) => (
+                      <button
+                        key={chip}
+                        type="button"
+                        onClick={() => setInput(chip)}
+                        className="rounded-lg border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-2.5 py-1 text-[11px] font-medium text-[var(--piu-text-muted)] hover:text-[var(--piu-navy)] cursor-pointer"
+                      >
+                        {chip}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {replyingTo && (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border-s-4 border-[#00A884] bg-[var(--piu-canvas)] px-3 py-1.5 text-xs">
+                    <div className="min-w-0">
+                      <p className="font-bold text-[#0F766E] dark:text-[#6EE7B7]">
+                        Responent a {replyingTo.sender === 'me' ? 'tu' : replyingTo.senderName || activeThread.name}
+                      </p>
+                      <p className="truncate text-[var(--piu-text-muted)]">{replyingTo.text}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setReplyingTo(null)}
+                      className="p-1 rounded hover:bg-[var(--piu-surface-muted)] cursor-pointer shrink-0"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 )}
 
