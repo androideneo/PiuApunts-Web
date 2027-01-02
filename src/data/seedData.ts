@@ -1231,6 +1231,7 @@ export const SIMULATED_PLANS: SubscriptionPlan[] = [
     audience: 'Estudiants constants',
     features: [
       'Tot el que inclou Closca',
+      'Sense patrocinadors ni anuncis',
       'Més generacions de resums, esquemes i targetes',
       'Més espai simulat d’emmagatzematge per a PDFs',
       'Estadístiques detallades de millora per tema',
@@ -1246,6 +1247,8 @@ export const SIMULATED_PLANS: SubscriptionPlan[] = [
     highlighted: true,
     features: [
       'Tot el que inclou Pollet',
+      'Sense patrocinadors ni anuncis',
+      'Punts infinits (∞) per comprar mascotes, colors i congeladors',
       'Quota ampliada simulada per a consultes i tests adaptatius',
       'Emmagatzematge ampliat per a tot el curs',
       'Plans de repàs personalitzats abans d’exàmens',
@@ -1259,6 +1262,7 @@ export const SIMULATED_PLANS: SubscriptionPlan[] = [
     demoPrice: '7,99 € / mes (simulació)',
     audience: 'Famílies',
     features: [
+      'Sense patrocinadors per a tots els perfils',
       'Espais independents i privats per a cada estudiant',
       'Gestió compartida d’una única subscripció simulada',
       'Resum opcional de constància i hàbits d’estudi',
@@ -1271,6 +1275,7 @@ export const SIMULATED_PLANS: SubscriptionPlan[] = [
     demoPrice: 'A mida segons centre (simulació)',
     audience: 'Instituts i professorat',
     features: [
+      'Sense patrocinadors per a tot el centre',
       'Comptes per a alumnat i professorat per grups',
       'Materials i avisos compartits per assignatura',
       'Eines de gestió i visió agregada de l’aula',

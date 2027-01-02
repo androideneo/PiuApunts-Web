@@ -108,10 +108,55 @@ html.piu-text-xl {
 @keyframes piuFloat {
   0%,
   100% {
-    transform: translateY(0);
+    transform: translateY(0) scale(1);
   }
   50% {
-    transform: translateY(-4px);
+    transform: translateY(-6px) scale(1.03);
+  }
+}
+
+@keyframes piuMascotHappy {
+  0%,
+  100% {
+    transform: translateY(0) scale(1) rotate(0deg);
+  }
+  25% {
+    transform: translateY(-7px) scale(1.05, 0.98) rotate(-3deg);
+  }
+  50% {
+    transform: translateY(0) scale(1.02, 0.96) rotate(0deg);
+  }
+  75% {
+    transform: translateY(-5px) scale(1.04) rotate(3deg);
+  }
+}
+
+@keyframes piuMascotSad {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-2deg) scale(0.98);
+  }
+  50% {
+    transform: translateY(3px) rotate(2deg) scale(0.96, 0.94);
+  }
+}
+
+@keyframes piuMascotAngry {
+  0%,
+  100% {
+    transform: translateX(0) rotate(0deg);
+  }
+  20% {
+    transform: translateX(-3px) rotate(-4deg);
+  }
+  40% {
+    transform: translateX(3px) rotate(4deg);
+  }
+  60% {
+    transform: translateX(-3px) rotate(-3deg);
+  }
+  80% {
+    transform: translateX(3px) rotate(3deg);
   }
 }
 
@@ -173,7 +218,19 @@ html.piu-text-xl {
 }
 
 .piu-mascot-float {
-  animation: piuFloat 3.6s ease-in-out infinite;
+  animation: piuFloat 2.4s ease-in-out infinite;
+}
+
+.piu-mascot-happy {
+  animation: piuMascotHappy 1.35s ease-in-out infinite;
+}
+
+.piu-mascot-sad {
+  animation: piuMascotSad 2.2s ease-in-out infinite;
+}
+
+.piu-mascot-angry {
+  animation: piuMascotAngry 0.48s ease-in-out infinite;
 }
 
 .piu-mascot-write {
@@ -207,6 +264,9 @@ html.piu-text-xl {
 @media (prefers-reduced-motion: reduce) {
   .piu-enter,
   .piu-mascot-float,
+  .piu-mascot-happy,
+  .piu-mascot-sad,
+  .piu-mascot-angry,
   .piu-mascot-write,
   .piu-mascot-think,
   .piu-mascot-celebrate,
@@ -220,6 +280,9 @@ html.piu-text-xl {
 
 html.piu-reduced-motion .piu-enter,
 html.piu-reduced-motion .piu-mascot-float,
+html.piu-reduced-motion .piu-mascot-happy,
+html.piu-reduced-motion .piu-mascot-sad,
+html.piu-reduced-motion .piu-mascot-angry,
 html.piu-reduced-motion .piu-mascot-write,
 html.piu-reduced-motion .piu-mascot-think,
 html.piu-reduced-motion .piu-mascot-celebrate,

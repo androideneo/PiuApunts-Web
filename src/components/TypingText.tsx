@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { RichText } from './RichText';
 
 interface TypingTextProps {
@@ -28,28 +28,35 @@ export function TypingText({
   const [visibleCount, setVisibleCount] = useState<number>(shouldAnimate ? 2 : tokens.length);
   const [done, setDone] = useState<boolean>(!shouldAnimate);
 
+  const onDoneRef = useRef(onDone);
+  const onProgressRef = useRef(onProgress);
+  useEffect(() => {
+    onDoneRef.current = onDone;
+    onProgressRef.current = onProgress;
+  }, [onDone, onProgress]);
+
   useEffect(() => {
     if (!shouldAnimate) {
       setVisibleCount(tokens.length);
       setDone(true);
       return;
     }
-    setVisibleCount(2);
+
+    let current = 2;
+    setVisibleCount(current);
     setDone(false);
 
+    const step = wordsPerTick * 2; // word + whitespace token
     const timer = window.setInterval(() => {
-      setVisibleCount((curr) => {
-        const step = wordsPerTick * 2; // word + whitespace token
-        const next = Math.min(tokens.length, curr + step);
-        if (next >= tokens.length) {
-          window.clearInterval(timer);
-          setDone(true);
-          onDone?.();
-        } else {
-          onProgress?.();
-        }
-        return next;
-      });
+      current = Math.min(tokens.length, current + step);
+      setVisibleCount(current);
+      if (current >= tokens.length) {
+        window.clearInterval(timer);
+        setDone(true);
+        onDoneRef.current?.();
+      } else {
+        onProgressRef.current?.();
+      }
     }, intervalMs);
 
     return () => window.clearInterval(timer);

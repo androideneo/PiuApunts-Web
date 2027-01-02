@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   Bot,
@@ -45,9 +45,11 @@ import {
   MAX_STREAK_FREEZES,
   STREAK_FREEZE_COST,
   buildChallengeShareUrl,
+  formatSpendablePoints,
   getEffectiveSpendablePoints,
   getStreakMultiplier,
   getTodayKey,
+  hasInfinitePoints,
   scoreMultiplayerDuelPoints,
 } from '../../utils/gamification';
 import { playMascotSound, playUiSound } from '../../utils/soundManager';
@@ -227,7 +229,37 @@ export function ChallengesView({
   const [duelElapsedSec, setDuelElapsedSec] = useState(0);
   const [activeChallengeObj, setActiveChallengeObj] = useState<ShareableChallenge | null>(null);
 
+  const duelRef = useRef<FriendDuelState | null>(null);
+  const activeChallengeRef = useRef<ShareableChallenge | null>(null);
+  const advanceTimerRef = useRef<number | null>(null);
+  const settledDuelIdsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    duelRef.current = duel;
+  }, [duel]);
+
+  useEffect(() => {
+    activeChallengeRef.current = activeChallengeObj;
+  }, [activeChallengeObj]);
+
+  useEffect(() => {
+    return () => {
+      if (advanceTimerRef.current !== null) {
+        window.clearTimeout(advanceTimerRef.current);
+        advanceTimerRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (subjectsWithQuiz.length > 0 && !subjectsWithQuiz.some((s) => s.id === challengeSubjectId)) {
+      setChallengeSubjectId(subjectsWithQuiz[0].id);
+    }
+  }, [subjectsWithQuiz, challengeSubjectId]);
+
+  const isInfinite = hasInfinitePoints(profile);
   const spendable = getEffectiveSpendablePoints(profile);
+  const spendableLabel = formatSpendablePoints(profile);
   const multiplier = getStreakMultiplier(profile.streak);
   const todayKey = getTodayKey();
   const dailyXp = profile.dailyXpDate === todayKey ? profile.dailyXp || 0 : 0;
@@ -536,126 +568,152 @@ export function ChallengesView({
   };
 
   const answerDuelQuestion = (optIdx: number) => {
-    if (!duel || duelPicked !== null || duel.finished) return;
+    const currentDuel = duelRef.current;
+    if (!currentDuel || duelPicked !== null || currentDuel.finished) return;
     setDuelPicked(optIdx);
-    const q = duel.questions[duel.currentIndex];
+    const q = currentDuel.questions[currentDuel.currentIndex];
+    if (!q) return;
     const isRight = optIdx === q.correctIndex;
     playUiSound(isRight ? 'success' : 'error');
 
-    const snapshotChallenge = activeChallengeObj;
-    const isFinalQuestion = duel.myAnswered + 1 >= duel.questions.length;
+    const snapshotChallenge = activeChallengeRef.current;
+    const isFinalQuestion = currentDuel.myAnswered + 1 >= currentDuel.questions.length;
 
-    window.setTimeout(() => {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+
+    advanceTimerRef.current = window.setTimeout(() => {
+      advanceTimerRef.current = null;
+      const latest = duelRef.current;
+      if (!latest || latest.finished) return;
+
       setDuelPicked(null);
-      setDuel((prev) => {
-        if (!prev) return prev;
-        const nextMyCorrect = prev.myCorrect + (isRight ? 1 : 0);
-        const nextMyAnswered = prev.myAnswered + 1;
-        const isDone = nextMyAnswered >= prev.questions.length;
-        const elapsed = Math.max(1, Math.round((Date.now() - prev.startedAt) / 1000));
+      const nextMyCorrect = latest.myCorrect + (isRight ? 1 : 0);
+      const nextMyAnswered = latest.myAnswered + 1;
+      const isDone = nextMyAnswered >= latest.questions.length;
+      const elapsed = Math.max(1, Math.round((Date.now() - latest.startedAt) / 1000));
 
-        if (isDone) {
-          if (snapshotChallenge) {
-            const myEmail = (profile.email || '').trim().toLowerCase();
-            const myFirstName = profile.fullName.split(' ')[0] || 'Estudiant';
-            const isCreator =
-              !snapshotChallenge.creatorEmail ||
-              snapshotChallenge.creatorEmail.toLowerCase() === myEmail;
-
-            const myResult: ChallengeParticipantResult = {
-              email: myEmail,
-              name: myFirstName,
-              mascotId: profile.mascotId || 'none',
-              mascotBlendColor: blendColor,
-              score: nextMyCorrect,
-              timeSec: elapsed,
-              finishedAt: new Date().toISOString(),
-            };
-
-            const existingParticipants = getParticipantsList(snapshotChallenge).filter(
-              (p) =>
-                !(
-                  (myEmail && p.email.trim().toLowerCase() === myEmail) ||
-                  (!myEmail && p.name.trim().toLowerCase() === myFirstName.toLowerCase())
-                ),
-            );
-            const mergedParticipants = [...existingParticipants, myResult];
-            const settlement =
-              !snapshotChallenge.settled && mergedParticipants.length >= 2
-                ? evaluateParticipantSettlement(mergedParticipants, myEmail, myFirstName)
-                : null;
-
-            if (settlement) {
-              onPointsDelta(settlement.pointsDelta, settlement.summaryText);
-              flashBanner(settlement.summaryText);
-              playUiSound(settlement.pointsDelta >= 0 ? 'streak' : 'error');
-            } else {
-              playUiSound('coin');
-            }
-            playMascotSound(profile.mascotId, nextMyCorrect >= prev.questions.length / 2 ? 'celebrating' : 'happy');
-
-            const updated: ShareableChallenge = {
-              ...snapshotChallenge,
-              creatorScore: isCreator ? nextMyCorrect : snapshotChallenge.creatorScore,
-              creatorTimeSec: isCreator ? elapsed : snapshotChallenge.creatorTimeSec,
-              creatorMascotId: isCreator
-                ? profile.mascotId || 'none'
-                : snapshotChallenge.creatorMascotId,
-              creatorBlendColor: isCreator ? blendColor : snapshotChallenge.creatorBlendColor,
-              opponentName: !isCreator ? myFirstName : snapshotChallenge.opponentName,
-              opponentEmail: !isCreator ? myEmail : snapshotChallenge.opponentEmail,
-              opponentMascotId: !isCreator
-                ? profile.mascotId || 'none'
-                : snapshotChallenge.opponentMascotId,
-              opponentBlendColor: !isCreator ? blendColor : snapshotChallenge.opponentBlendColor,
-              opponentScore: !isCreator ? nextMyCorrect : snapshotChallenge.opponentScore,
-              opponentTimeSec: !isCreator ? elapsed : snapshotChallenge.opponentTimeSec,
-              participants: mergedParticipants,
-              settled: Boolean(snapshotChallenge.settled || settlement),
-              status: mergedParticipants.length >= 2 ? 'completed' : snapshotChallenge.status,
-            };
-
-            setActiveChallengeObj(updated);
-            void onSaveSharedChallenge(updated);
-            return {
-              ...prev,
-              shareUrl: buildChallengeShareUrl(window.location.origin + window.location.pathname, updated),
-              myCorrect: nextMyCorrect,
-              myAnswered: nextMyAnswered,
-              myDoneTimeSec: elapsed,
-              finished: true,
-            };
-          } else {
-            // Practice bot duel reward
-            const botOutcome = resolveDuelWinner({
-              myCorrect: nextMyCorrect,
-              myTimeSec: elapsed,
-              friendCorrect: prev.friendCorrect,
-              friendTimeSec: prev.friendDoneTimeSec || 20,
-              friendName: prev.friendName,
-            });
-            const bonus = botOutcome.winner === 'me' ? 10 : botOutcome.winner === 'tie' ? 5 : 2;
-            onPointsDelta(bonus, `Pràctica contra ${prev.friendName}`);
-            flashBanner(
-              botOutcome.winner === 'me'
-                ? `Has guanyat al ${prev.friendName}! +${bonus} pts de pràctica.`
-                : `Pràctica completada (${nextMyCorrect}/${prev.questions.length}) · +${bonus} pts.`,
-            );
-            playUiSound(botOutcome.winner === 'me' ? 'streak' : 'coin');
-            playMascotSound(profile.mascotId, botOutcome.winner === 'me' ? 'celebrating' : 'happy');
-          }
-        }
-
-        return {
-          ...prev,
+      if (!isDone) {
+        setDuel({
+          ...latest,
           myCorrect: nextMyCorrect,
           myAnswered: nextMyAnswered,
-          myDoneTimeSec: isDone ? elapsed : prev.myDoneTimeSec,
-          currentIndex: isDone ? prev.currentIndex : prev.currentIndex + 1,
-          finished: isDone,
+          currentIndex: latest.currentIndex + 1,
+        });
+        return;
+      }
+
+      const duelRunKey = latest.challengeId || `run-${latest.startedAt}`;
+      const alreadySettledThisRun = settledDuelIdsRef.current.has(duelRunKey);
+      settledDuelIdsRef.current.add(duelRunKey);
+
+      if (snapshotChallenge) {
+        const myEmail = (profile.email || '').trim().toLowerCase();
+        const myFirstName = profile.fullName.split(' ')[0] || 'Estudiant';
+        const isCreator =
+          !snapshotChallenge.creatorEmail ||
+          snapshotChallenge.creatorEmail.toLowerCase() === myEmail;
+
+        const myResult: ChallengeParticipantResult = {
+          email: myEmail,
+          name: myFirstName,
+          mascotId: profile.mascotId || 'none',
+          mascotBlendColor: blendColor,
+          score: nextMyCorrect,
+          timeSec: elapsed,
+          finishedAt: new Date().toISOString(),
         };
+
+        const existingParticipants = getParticipantsList(snapshotChallenge).filter(
+          (p) =>
+            !(
+              (myEmail && p.email.trim().toLowerCase() === myEmail) ||
+              (!myEmail && p.name.trim().toLowerCase() === myFirstName.toLowerCase())
+            ),
+        );
+        const mergedParticipants = [...existingParticipants, myResult];
+        const settlement =
+          !alreadySettledThisRun && !snapshotChallenge.settled && mergedParticipants.length >= 2
+            ? evaluateParticipantSettlement(mergedParticipants, myEmail, myFirstName)
+            : null;
+
+        const updated: ShareableChallenge = {
+          ...snapshotChallenge,
+          creatorScore: isCreator ? nextMyCorrect : snapshotChallenge.creatorScore,
+          creatorTimeSec: isCreator ? elapsed : snapshotChallenge.creatorTimeSec,
+          creatorMascotId: isCreator
+            ? profile.mascotId || 'none'
+            : snapshotChallenge.creatorMascotId,
+          creatorBlendColor: isCreator ? blendColor : snapshotChallenge.creatorBlendColor,
+          opponentName: !isCreator ? myFirstName : snapshotChallenge.opponentName,
+          opponentEmail: !isCreator ? myEmail : snapshotChallenge.opponentEmail,
+          opponentMascotId: !isCreator
+            ? profile.mascotId || 'none'
+            : snapshotChallenge.opponentMascotId,
+          opponentBlendColor: !isCreator ? blendColor : snapshotChallenge.opponentBlendColor,
+          opponentScore: !isCreator ? nextMyCorrect : snapshotChallenge.opponentScore,
+          opponentTimeSec: !isCreator ? elapsed : snapshotChallenge.opponentTimeSec,
+          participants: mergedParticipants,
+          settled: Boolean(snapshotChallenge.settled || settlement),
+          status: mergedParticipants.length >= 2 ? 'completed' : snapshotChallenge.status,
+        };
+
+        setDuel({
+          ...latest,
+          shareUrl: buildChallengeShareUrl(window.location.origin + window.location.pathname, updated),
+          myCorrect: nextMyCorrect,
+          myAnswered: nextMyAnswered,
+          myDoneTimeSec: elapsed,
+          finished: true,
+        });
+        setActiveChallengeObj(updated);
+        void onSaveSharedChallenge(updated);
+
+        if (settlement) {
+          onPointsDelta(settlement.pointsDelta, settlement.summaryText);
+          flashBanner(settlement.summaryText);
+          playUiSound(settlement.pointsDelta >= 0 ? 'streak' : 'error');
+        } else if (!alreadySettledThisRun) {
+          playUiSound('coin');
+          flashBanner('Resultat desat! Quan acabi el teu rival rebràs els punts.');
+        }
+        playMascotSound(
+          profile.mascotId,
+          nextMyCorrect >= latest.questions.length / 2 ? 'celebrating' : 'happy',
+        );
+        return;
+      }
+
+      // Practice bot duel reward (fires strictly once)
+      setDuel({
+        ...latest,
+        myCorrect: nextMyCorrect,
+        myAnswered: nextMyAnswered,
+        myDoneTimeSec: elapsed,
+        finished: true,
       });
-    }, isFinalQuestion ? 750 : 950);
+
+      if (!alreadySettledThisRun) {
+        const botOutcome = resolveDuelWinner({
+          myCorrect: nextMyCorrect,
+          myTimeSec: elapsed,
+          friendCorrect: latest.friendCorrect,
+          friendTimeSec: latest.friendDoneTimeSec || 20,
+          friendName: latest.friendName,
+        });
+        const bonus = botOutcome.winner === 'me' ? 10 : botOutcome.winner === 'tie' ? 5 : 2;
+        onPointsDelta(bonus, `Pràctica contra ${latest.friendName}`);
+        flashBanner(
+          botOutcome.winner === 'me'
+            ? `Has guanyat al ${latest.friendName}! +${bonus} pts de pràctica.`
+            : `Pràctica completada (${nextMyCorrect}/${latest.questions.length}) · +${bonus} pts.`,
+        );
+        playUiSound(botOutcome.winner === 'me' ? 'streak' : 'coin');
+        playMascotSound(profile.mascotId, botOutcome.winner === 'me' ? 'celebrating' : 'happy');
+      }
+    }, isFinalQuestion ? 650 : 850);
   };
 
   const settleListedChallenge = async (ch: ShareableChallenge) => {
@@ -835,7 +893,7 @@ export function ChallengesView({
                 Per gastar
               </p>
               <p className="text-xl font-extrabold text-[var(--piu-navy)] tabular-nums">
-                {spendable} pts
+                {spendableLabel} pts
               </p>
             </div>
             <div className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3.5 py-2.5">
@@ -894,7 +952,11 @@ export function ChallengesView({
             </div>
             <button
               type="button"
-              disabled={focusLockActive || freezes >= MAX_STREAK_FREEZES || spendable < STREAK_FREEZE_COST}
+              disabled={
+                focusLockActive ||
+                freezes >= MAX_STREAK_FREEZES ||
+                (!isInfinite && spendable < STREAK_FREEZE_COST)
+              }
               onClick={() => {
                 const res = onBuyStreakFreeze();
                 if (res && !res.ok) {
@@ -906,7 +968,7 @@ export function ChallengesView({
               }}
               className="rounded-lg border border-[var(--piu-border)] bg-[var(--piu-surface)] text-[11px] font-bold px-3 py-1.5 disabled:opacity-45 cursor-pointer shrink-0"
             >
-              +{STREAK_FREEZE_COST} pts
+              {isInfinite ? '+1 · ∞' : `+${STREAK_FREEZE_COST} pts`}
             </button>
           </div>
         </div>

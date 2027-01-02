@@ -986,6 +986,16 @@ export function AiStudioView({
                           {msg.sources && msg.sources.length > 0 && (
                             <span>· Fonts: {msg.sources.join(', ')}</span>
                           )}
+                          {msg.role === 'assistant' &&
+                            typeof msg.pointsAwarded === 'number' &&
+                            msg.pointsAwarded > 0 && (
+                              <span
+                                title={msg.pointsReason || 'Punts per qualitat de la pregunta'}
+                                className="inline-flex items-center gap-1 rounded-md bg-[var(--piu-yellow-soft)] border border-[#F5C84C]/55 px-1.5 py-0.5 text-[10px] font-extrabold text-[#92400E] dark:text-[#F5C84C] tabular-nums"
+                              >
+                                +{msg.pointsAwarded} pt
+                              </span>
+                            )}
                         </div>
                       </div>
                     </div>

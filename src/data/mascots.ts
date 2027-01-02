@@ -8,11 +8,14 @@ export interface MascotDefinition {
   specialty: string;
   cost: number;
   src: string;
+  avatarSrc?: string;
   animations?: {
     happy?: string;
     thinking?: string;
     celebrating?: string;
     writing?: string;
+    sad?: string;
+    angry?: string;
   };
   sounds?: {
     tap?: string;
@@ -41,9 +44,11 @@ export const MASCOT_CATALOG: MascotDefinition[] = [
     src: '/assets/aistudio/chickstatic_dd7aad42.png',
     animations: {
       happy: '/assets/aistudio/chick1_b70f4dc0.gif',
-      thinking: '/assets/aistudio/chick2_b879eb42.gif',
-      celebrating: '/assets/aistudio/chick3_cb5229ac.gif',
-      writing: '/assets/aistudio/chick1_b70f4dc0.gif',
+      thinking: '/assets/aistudio/3620347577080500_a0c7935d.gif',
+      celebrating: '/assets/aistudio/chick2_b879eb42.gif',
+      writing: '/assets/aistudio/chick3_cb5229ac.gif',
+      sad: '/assets/aistudio/3620345440814853_fe516026.gif',
+      angry: '/assets/aistudio/3620345024393114_64005aa3.gif',
     },
     sounds: {
       tap: '/assets/aistudio/nikin-short-chick-sound-171389_47053f71.mp3',
@@ -78,7 +83,8 @@ export const MASCOT_CATALOG: MascotDefinition[] = [
     specialty: 'Repàs d’exàmens i correccions',
     cost: 500,
     src: '/assets/aistudio/Borradog_8aea0715.png',
-    // Borradog visuals/animations intentionally left untouched as requested.
+    avatarSrc: '/assets/aistudio/3_cb64e2b0.png',
+    // Borradog has no GIFs; lively CSS bounce/hop/tilt animations are applied in MascotAvatar.
     sounds: {
       tap: '/assets/aistudio/dragon-studio-free-dog-bark-419014_e891f4f7.mp3',
       happy: '/assets/aistudio/dragon-studio-free-dog-bark-419014_e891f4f7.mp3',
@@ -112,11 +118,14 @@ export const MASCOT_CATALOG: MascotDefinition[] = [
     specialty: 'Mapes conceptuals i esquemes',
     cost: 750,
     src: '/assets/aistudio/Waka_Paint_17116223.png',
+    avatarSrc: '/assets/aistudio/2_3881f373.png',
     animations: {
-      happy: '/assets/aistudio/3620518546555782_a686f869.gif',
+      happy: '/assets/aistudio/3620517590872407_24911386.gif',
       thinking: '/assets/aistudio/3620517590872407_24911386.gif',
       celebrating: '/assets/aistudio/3620519155828583_0908741d.gif',
-      writing: '/assets/aistudio/3620518308997020_021a5765.gif',
+      writing: '/assets/aistudio/3620517590872407_24911386.gif',
+      sad: '/assets/aistudio/3620518546555782_a686f869.gif',
+      angry: '/assets/aistudio/3620518308997020_021a5765.gif',
     },
     sounds: {
       tap: '/assets/aistudio/yuliana-yurukova-bird-333090_9388e381.mp3',
@@ -151,11 +160,14 @@ export const MASCOT_CATALOG: MascotDefinition[] = [
     specialty: 'Llengües, redaccions i resums',
     cost: 1000,
     src: '/assets/aistudio/PlumaGrafica_d49e6d09.png',
+    avatarSrc: '/assets/aistudio/4_036592ab.png',
     animations: {
       happy: '/assets/aistudio/3620515289831306_db90e8a0.gif',
-      thinking: '/assets/aistudio/3620505503368443_eac3ff1b.gif',
-      celebrating: '/assets/aistudio/3620506931386869_3dc6e20a.gif',
-      writing: '/assets/aistudio/3620506262354219_22063bd4.gif',
+      thinking: '/assets/aistudio/3620515289831306_db90e8a0.gif',
+      celebrating: '/assets/aistudio/3620505503368443_eac3ff1b.gif',
+      writing: '/assets/aistudio/3620515289831306_db90e8a0.gif',
+      sad: '/assets/aistudio/3620506931386869_3dc6e20a.gif',
+      angry: '/assets/aistudio/3620506262354219_22063bd4.gif',
     },
     sounds: {
       tap: '/assets/aistudio/yuliana-yurukova-bird-333090_9388e381.mp3',
@@ -190,11 +202,13 @@ export const MASCOT_CATALOG: MascotDefinition[] = [
     specialty: 'Matemàtiques, ciències i tecnologia',
     cost: 5000,
     src: '/assets/aistudio/GATIA_7cf3c5d4.png',
+    avatarSrc: '/assets/aistudio/1_22a06329.png',
     animations: {
-      happy: '/assets/aistudio/3620502905128933_730402f2.gif',
+      happy: '/assets/aistudio/3620499494105070_7483897e.gif',
       thinking: '/assets/aistudio/3620502905128933_730402f2.gif',
-      celebrating: '/assets/aistudio/3620502905128933_730402f2.gif',
+      celebrating: '/assets/aistudio/3620497822269007_5e2e846a.gif',
       writing: '/assets/aistudio/3620502905128933_730402f2.gif',
+      sad: '/assets/aistudio/3620498382028572_f292a29f.gif',
     },
     sounds: {
       tap: '/assets/aistudio/stu9-cute-cat-352656_a35a80e5.mp3',

@@ -28,7 +28,7 @@ export type AppLanguage =
   | 'ar';
 export type PlanId = 'closca' | 'pollet' | 'gall' | 'familiar' | 'centres';
 export type MascotId = 'none' | 'piu' | 'gatia' | 'borradog' | 'plumagrafica' | 'wakapaint';
-export type MascotVariant = 'static' | 'happy' | 'thinking' | 'celebrating' | 'writing';
+export type MascotVariant = 'static' | 'happy' | 'thinking' | 'celebrating' | 'writing' | 'sad' | 'angry';
 export type MascotAccessory = 'cap' | 'ulleres' | 'corbata' | 'gorra' | 'brillantor';
 export type MascotTint = 'groc' | 'blanc' | 'blau' | 'rosa' | 'menta';
 
@@ -92,6 +92,8 @@ export interface UserProfile {
   mascotBlendColor?: string;
   mascotBlendStrength?: number;
   purchasedBlendColors?: string[];
+  mascotBlendColors?: Partial<Record<Exclude<MascotId, 'none'>, string>>;
+  purchasedColorsByMascot?: Partial<Record<Exclude<MascotId, 'none'>, string[]>>;
   unlockedMascots?: MascotId[];
   language?: AppLanguage;
   emailCodeVerified?: boolean;
@@ -265,6 +267,8 @@ export interface ChatMessage {
   replyToId?: string;
   replyToText?: string;
   replyToSender?: string;
+  reactions?: Record<string, string[]>;
+  readBy?: string[];
 }
 
 export interface ConversationThread {
@@ -305,6 +309,8 @@ export interface AiChatMessage {
   attachmentType?: string;
   organizedNote?: OrganizedNoteRef;
   animateTyping?: boolean;
+  pointsAwarded?: number;
+  pointsReason?: string;
 }
 
 export interface AiChatThread {
@@ -479,3 +485,22 @@ export interface FriendDuelState {
   questions: QuizQuestion[];
 }
 
+export type StudentStatusKind = 'apunts' | 'mascota' | 'ratxa';
+
+export interface StudentStatus {
+  id: string;
+  authorUid?: string;
+  authorEmail: string;
+  authorName: string;
+  authorMascotId: MascotId;
+  authorBlendColor: string;
+  kind: StudentStatusKind;
+  title: string;
+  subtitle: string;
+  noteId?: string;
+  noteContent?: string;
+  mascotId?: Exclude<MascotId, 'none'>;
+  streakCount?: number;
+  createdAtIso: string;
+  expiresAtIso: string;
+}

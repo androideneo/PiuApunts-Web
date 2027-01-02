@@ -17,6 +17,7 @@ interface MascotAvatarProps {
   floating?: boolean;
   roundedClassName?: string;
   interactiveSound?: boolean;
+  useProfilePhoto?: boolean;
 }
 
 // In-memory sprite cache so flood-fill cutout + image_blend multiply runs only once per asset/color
@@ -190,25 +191,36 @@ export function MascotAvatar({
   floating = false,
   roundedClassName = 'rounded-xl',
   interactiveSound = false,
+  useProfilePhoto,
 }: MascotAvatarProps) {
   const [tapBounce, setTapBounce] = useState(false);
   const def = getMascotDef(mascotId);
   const resolvedBlendHex = (blendColor || tintLegacyToBlendHex(tint) || '#FFFFFF').toUpperCase();
   const isNeutralBlend = resolvedBlendHex === '#FFFFFF' || blendStrength <= 0;
 
-  // Use animated GIF for mascots that define animations (Borradog has none, kept untouched)
+  const shouldUseProfilePhoto = Boolean(
+    def?.avatarSrc && (useProfilePhoto ?? (roundedClassName === 'rounded-full' && variant === 'static')),
+  );
+
+  // Use animated GIF for mascots that define animations (keep animated even when tinted via CSS multiply overlay!)
   const gifVariantKey =
-    variant === 'happy' || variant === 'thinking' || variant === 'celebrating' || variant === 'writing'
+    variant === 'happy' ||
+    variant === 'thinking' ||
+    variant === 'celebrating' ||
+    variant === 'writing' ||
+    variant === 'sad' ||
+    variant === 'angry'
       ? variant
       : null;
   const animatedGifUrl =
-    def && def.animations && gifVariantKey
-      ? def.animations[gifVariantKey] || def.animations.happy || null
+    !shouldUseProfilePhoto && def && def.animations && gifVariantKey
+      ? def.animations[gifVariantKey] || (gifVariantKey === 'angry' ? def.animations.sad : undefined) || def.animations.happy || null
       : null;
-  const useAnimatedGif = Boolean(animatedGifUrl && isNeutralBlend);
+  const useAnimatedGif = Boolean(animatedGifUrl);
 
-  const sourceForCanvas = def?.src || '';
-  const cacheKey = `${sourceForCanvas}|${def?.hasWhiteBackground ? '1' : '0'}|${resolvedBlendHex}|${blendStrength}`;
+  const sourceForCanvas = shouldUseProfilePhoto ? def?.avatarSrc || def?.src || '' : def?.src || '';
+  const hasWhiteBgForCanvas = shouldUseProfilePhoto ? false : Boolean(def?.hasWhiteBackground);
+  const cacheKey = `${sourceForCanvas}|${hasWhiteBgForCanvas ? '1' : '0'}|${resolvedBlendHex}|${blendStrength}`;
   const [renderedSrc, setRenderedSrc] = useState<string | null>(() => {
     if (!def) return null;
     if (useAnimatedGif && animatedGifUrl) return animatedGifUrl;
@@ -230,11 +242,11 @@ export function MascotAvatar({
       return;
     }
     let cancelled = false;
-    loadCutoutImageData(sourceForCanvas, def.hasWhiteBackground).then((baseData) => {
+    loadCutoutImageData(sourceForCanvas, hasWhiteBgForCanvas).then((baseData) => {
       if (cancelled || !baseData) return;
       const dataUrl = renderImageBlendDataUrl(baseData, resolvedBlendHex, blendStrength);
       if (dataUrl) {
-        if (blendedUrlCache.size > 120) blendedUrlCache.clear();
+        if (blendedUrlCache.size > 160) blendedUrlCache.clear();
         blendedUrlCache.set(cacheKey, dataUrl);
         setRenderedSrc(dataUrl);
       }
@@ -242,7 +254,7 @@ export function MascotAvatar({
     return () => {
       cancelled = true;
     };
-  }, [def, useAnimatedGif, animatedGifUrl, sourceForCanvas, resolvedBlendHex, blendStrength, cacheKey]);
+  }, [def, useAnimatedGif, animatedGifUrl, sourceForCanvas, hasWhiteBgForCanvas, resolvedBlendHex, blendStrength, cacheKey]);
 
   if (!def) {
     return (
@@ -260,17 +272,29 @@ export function MascotAvatar({
     );
   }
 
+  const isBorradog = def.id === 'borradog';
+  const shouldApplyCssAnim = !useAnimatedGif || tapBounce || variant === 'sad' || variant === 'angry' || isBorradog;
   const animClass = tapBounce
     ? 'piu-mascot-celebrate'
-    : variant === 'writing'
-      ? 'piu-mascot-write'
-      : variant === 'celebrating'
-        ? 'piu-mascot-celebrate'
-        : variant === 'thinking'
-          ? 'piu-mascot-think'
-          : floating
-            ? 'piu-mascot-float'
-            : '';
+    : !shouldApplyCssAnim
+      ? floating
+        ? 'piu-mascot-float'
+        : ''
+      : variant === 'writing'
+        ? 'piu-mascot-write'
+        : variant === 'celebrating'
+          ? 'piu-mascot-celebrate'
+          : variant === 'thinking'
+            ? 'piu-mascot-think'
+            : variant === 'happy'
+              ? 'piu-mascot-happy'
+              : variant === 'sad'
+                ? 'piu-mascot-sad'
+                : variant === 'angry'
+                  ? 'piu-mascot-angry'
+                  : floating || (isBorradog && !shouldUseProfilePhoto)
+                    ? 'piu-mascot-float'
+                    : '';
 
   const fallbackBlendFilter = !renderedSrc && !isNeutralBlend ? 'saturate(1.15)' : 'none';
   const showBadge = accessory !== 'cap' && size >= 40;
@@ -301,21 +325,37 @@ export function MascotAvatar({
       className={`relative inline-flex items-center justify-center shrink-0 select-none ${
         useAnimatedGif
           ? `${roundedClassName} bg-[#FFFDF7] dark:bg-[#FDF6DE] p-1 border border-[var(--piu-border)] dark:border-white/15 shadow-xs`
-          : ''
+          : shouldUseProfilePhoto
+            ? `${roundedClassName} border border-[var(--piu-border)] dark:border-white/15 shadow-xs`
+            : ''
       } ${interactiveSound ? 'cursor-pointer active:scale-95 transition-transform' : ''} ${animClass} ${className}`}
       style={{ width: size, height: size }}
     >
-      <img
-        src={renderedSrc || sourceForCanvas}
-        alt={alt || `Mascota ${def.name} de PiuApunts`}
-        referrerPolicy="no-referrer"
-        className={`w-full h-full object-contain ${
-          useAnimatedGif
-            ? `${roundedClassName} mix-blend-multiply`
-            : `${roundedClassName} ${!renderedSrc && def.hasWhiteBackground ? 'mix-blend-multiply dark:mix-blend-normal' : ''}`
-        }`}
-        style={!renderedSrc ? { filter: fallbackBlendFilter } : undefined}
-      />
+      <span className={`relative w-full h-full flex items-center justify-center ${roundedClassName} overflow-hidden`}>
+        <img
+          src={renderedSrc || sourceForCanvas}
+          alt={alt || `Mascota ${def.name} de PiuApunts`}
+          referrerPolicy="no-referrer"
+          className={`w-full h-full ${
+            shouldUseProfilePhoto
+              ? `object-cover ${roundedClassName}`
+              : useAnimatedGif
+                ? `object-contain ${roundedClassName} mix-blend-multiply`
+                : `object-contain ${roundedClassName} ${!renderedSrc && def.hasWhiteBackground ? 'mix-blend-multiply dark:mix-blend-normal' : ''}`
+          }`}
+          style={!renderedSrc ? { filter: fallbackBlendFilter } : undefined}
+        />
+      </span>
+      {useAnimatedGif && !isNeutralBlend && (
+        <span
+          aria-hidden="true"
+          className={`absolute inset-0 pointer-events-none ${roundedClassName} mix-blend-multiply`}
+          style={{
+            backgroundColor: resolvedBlendHex,
+            opacity: Math.max(0, Math.min(1, blendStrength / 100)),
+          }}
+        />
+      )}
       {showBadge && (
         <span
           aria-hidden="true"

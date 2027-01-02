@@ -25,11 +25,22 @@ export function getStreakMultiplier(streak: number): number {
   return 1.0;
 }
 
+export function hasInfinitePoints(profile?: Pick<UserProfile, 'planId'> | null): boolean {
+  return profile?.planId === 'gall';
+}
+
 export function getEffectiveSpendablePoints(profile: Pick<UserProfile, 'points' | 'spendablePoints'>): number {
   if (typeof profile.spendablePoints === 'number' && Number.isFinite(profile.spendablePoints)) {
     return Math.max(0, Math.floor(profile.spendablePoints));
   }
   return Math.max(0, Math.floor(profile.points || 0));
+}
+
+export function formatSpendablePoints(
+  profile: Pick<UserProfile, 'points' | 'spendablePoints' | 'planId'>,
+): string {
+  if (hasInfinitePoints(profile)) return '∞';
+  return String(getEffectiveSpendablePoints(profile));
 }
 
 export function getUnlockedMascots(profile: Pick<UserProfile, 'unlockedMascots'>): Exclude<MascotId, 'none'>[] {
@@ -52,6 +63,55 @@ export function getPurchasedBlendColors(
     normalized.unshift('#FFFFFF');
   }
   return Array.from(new Set(normalized));
+}
+
+function normalizeHexList(raw: unknown): string[] {
+  const list = Array.isArray(raw) ? raw : [];
+  const normalized = list
+    .map((c) => String(c || '').trim().toUpperCase())
+    .filter((c) => /^#[0-9A-F]{6}$/.test(c));
+  if (!normalized.includes('#FFFFFF')) {
+    normalized.unshift('#FFFFFF');
+  }
+  return Array.from(new Set(normalized));
+}
+
+/**
+ * Per-mascot color inventory. `#FFFFFF` (Original) is always free on every mascot.
+ * Legacy migration: only if `purchasedColorsByMascot` is completely absent, seed the
+ * currently equipped mascot from `profile.purchasedBlendColors` (never sharing across mascots).
+ */
+export function getPurchasedBlendColorsForMascot(
+  profile: Pick<UserProfile, 'purchasedColorsByMascot' | 'purchasedBlendColors' | 'mascotId'>,
+  mascotId: Exclude<MascotId, 'none'>,
+): string[] {
+  const map = profile.purchasedColorsByMascot;
+  if (map && typeof map === 'object' && Array.isArray(map[mascotId])) {
+    return normalizeHexList(map[mascotId]);
+  }
+  if (!map && profile.mascotId === mascotId && Array.isArray(profile.purchasedBlendColors)) {
+    return normalizeHexList(profile.purchasedBlendColors);
+  }
+  return ['#FFFFFF'];
+}
+
+export function getMascotBlendColor(
+  profile: Pick<UserProfile, 'mascotBlendColors' | 'mascotBlendColor' | 'mascotId'>,
+  mascotId?: MascotId,
+): string {
+  if (!mascotId || mascotId === 'none') {
+    const fallback = (profile.mascotBlendColor || '#FFFFFF').trim().toUpperCase();
+    return /^#[0-9A-F]{6}$/.test(fallback) ? fallback : '#FFFFFF';
+  }
+  const perMascot = profile.mascotBlendColors?.[mascotId];
+  if (perMascot && /^#[0-9A-F]{6}$/.test(perMascot.trim().toUpperCase())) {
+    return perMascot.trim().toUpperCase();
+  }
+  if (profile.mascotId === mascotId && profile.mascotBlendColor) {
+    const clean = profile.mascotBlendColor.trim().toUpperCase();
+    if (/^#[0-9A-F]{6}$/.test(clean)) return clean;
+  }
+  return '#FFFFFF';
 }
 
 /**
@@ -161,14 +221,15 @@ export function unlockMascotWithPoints(
   if (unlocked.includes(mascotId)) {
     return { ok: false, profile, error: 'already_unlocked' };
   }
+  const infinite = hasInfinitePoints(profile);
   const balance = getEffectiveSpendablePoints(profile);
   const safeCost = Math.max(0, Math.floor(cost));
-  if (balance < safeCost) {
+  if (!infinite && balance < safeCost) {
     return { ok: false, profile, error: 'insufficient_points' };
   }
   const nextProfile: UserProfile = {
     ...profile,
-    spendablePoints: balance - safeCost,
+    spendablePoints: infinite ? balance : balance - safeCost,
     unlockedMascots: [...unlocked, mascotId],
     mascotId,
   };
@@ -179,41 +240,74 @@ export function unlockBlendColorWithPoints(
   profile: UserProfile,
   rawHex: string,
   cost: number = COLOR_UNLOCK_COST,
+  targetMascotId?: Exclude<MascotId, 'none'>,
 ): {
   ok: boolean;
   profile: UserProfile;
   alreadyOwned: boolean;
+  targetMascotId: Exclude<MascotId, 'none'>;
   error?: 'invalid_color' | 'insufficient_points';
 } {
+  const resolvedTarget: Exclude<MascotId, 'none'> =
+    targetMascotId || (profile.mascotId && profile.mascotId !== 'none' ? profile.mascotId : 'piu');
   const hex = rawHex.trim().toUpperCase();
   if (!/^#[0-9A-F]{6}$/.test(hex)) {
-    return { ok: false, profile, alreadyOwned: false, error: 'invalid_color' };
+    return { ok: false, profile, alreadyOwned: false, targetMascotId: resolvedTarget, error: 'invalid_color' };
   }
-  const owned = getPurchasedBlendColors(profile);
-  if (owned.includes(hex)) {
+
+  const ownedForTarget = getPurchasedBlendColorsForMascot(profile, resolvedTarget);
+  const existingMap: Partial<Record<Exclude<MascotId, 'none'>, string[]>> = {
+    ...(profile.purchasedColorsByMascot || {}),
+  };
+  // Preserve legacy colors on the currently equipped mascot the first time per-mascot map is initialized
+  if (!profile.purchasedColorsByMascot && profile.mascotId && profile.mascotId !== 'none' && Array.isArray(profile.purchasedBlendColors)) {
+    existingMap[profile.mascotId] = normalizeHexList(profile.purchasedBlendColors);
+  }
+  const existingEquippedMap: Partial<Record<Exclude<MascotId, 'none'>, string>> = {
+    ...(profile.mascotBlendColors || {}),
+  };
+
+  if (ownedForTarget.includes(hex)) {
+    const nextMap = { ...existingMap, [resolvedTarget]: ownedForTarget };
+    const nextEquippedMap = { ...existingEquippedMap, [resolvedTarget]: hex };
     return {
       ok: true,
       alreadyOwned: true,
+      targetMascotId: resolvedTarget,
       profile: {
         ...profile,
-        mascotBlendColor: hex,
-        purchasedBlendColors: owned,
+        mascotBlendColor: profile.mascotId === resolvedTarget ? hex : profile.mascotBlendColor,
+        mascotBlendColors: nextEquippedMap,
+        purchasedColorsByMascot: nextMap,
+        purchasedBlendColors: getPurchasedBlendColors({
+          purchasedBlendColors: [...(profile.purchasedBlendColors || []), hex],
+        }),
       },
     };
   }
+
+  const infinite = hasInfinitePoints(profile);
   const balance = getEffectiveSpendablePoints(profile);
   const safeCost = Math.max(0, Math.floor(cost));
-  if (balance < safeCost) {
-    return { ok: false, profile, alreadyOwned: false, error: 'insufficient_points' };
+  if (!infinite && balance < safeCost) {
+    return { ok: false, profile, alreadyOwned: false, targetMascotId: resolvedTarget, error: 'insufficient_points' };
   }
+  const nextOwnedForTarget = Array.from(new Set([...ownedForTarget, hex]));
+  const nextMap = { ...existingMap, [resolvedTarget]: nextOwnedForTarget };
+  const nextEquippedMap = { ...existingEquippedMap, [resolvedTarget]: hex };
   return {
     ok: true,
     alreadyOwned: false,
+    targetMascotId: resolvedTarget,
     profile: {
       ...profile,
-      spendablePoints: balance - safeCost,
-      mascotBlendColor: hex,
-      purchasedBlendColors: [...owned, hex],
+      spendablePoints: infinite ? balance : balance - safeCost,
+      mascotBlendColor: profile.mascotId === resolvedTarget ? hex : profile.mascotBlendColor,
+      mascotBlendColors: nextEquippedMap,
+      purchasedColorsByMascot: nextMap,
+      purchasedBlendColors: getPurchasedBlendColors({
+        purchasedBlendColors: [...(profile.purchasedBlendColors || []), hex],
+      }),
     },
   };
 }
@@ -226,15 +320,16 @@ export function buyStreakFreeze(
   if (current >= MAX_STREAK_FREEZES) {
     return { ok: false, profile, error: 'max_reached' };
   }
+  const infinite = hasInfinitePoints(profile);
   const balance = getEffectiveSpendablePoints(profile);
-  if (balance < cost) {
+  if (!infinite && balance < cost) {
     return { ok: false, profile, error: 'insufficient_points' };
   }
   return {
     ok: true,
     profile: {
       ...profile,
-      spendablePoints: balance - cost,
+      spendablePoints: infinite ? balance : balance - cost,
       streakFreezes: current + 1,
     },
   };
@@ -286,7 +381,14 @@ export function addDailyStudySeconds(
 export function mergePermanentUnlocks(
   local: UserProfile,
   cloud: Partial<UserProfile>,
-): { unlockedMascots: MascotId[]; purchasedBlendColors: string[]; frozenStreakDates: string[]; completedStreakDates: string[] } {
+): {
+  unlockedMascots: MascotId[];
+  purchasedBlendColors: string[];
+  purchasedColorsByMascot: Partial<Record<Exclude<MascotId, 'none'>, string[]>>;
+  mascotBlendColors: Partial<Record<Exclude<MascotId, 'none'>, string>>;
+  frozenStreakDates: string[];
+  completedStreakDates: string[];
+} {
   const unlockedMascots = Array.from(
     new Set([
       ...getUnlockedMascots(local),
@@ -301,13 +403,42 @@ export function mergePermanentUnlocks(
       ...(cloud.purchasedBlendColors || []),
     ],
   });
+  const mascotKeys: Array<Exclude<MascotId, 'none'>> = [
+    'piu',
+    'borradog',
+    'wakapaint',
+    'plumagrafica',
+    'gatia',
+  ];
+  const purchasedColorsByMascot: Partial<Record<Exclude<MascotId, 'none'>, string[]>> = {};
+  const mascotBlendColors: Partial<Record<Exclude<MascotId, 'none'>, string>> = {
+    ...(local.mascotBlendColors || {}),
+    ...(cloud.mascotBlendColors || {}),
+  };
+  for (const key of mascotKeys) {
+    const localList = local.purchasedColorsByMascot?.[key];
+    const cloudList = cloud.purchasedColorsByMascot?.[key];
+    if (Array.isArray(localList) || Array.isArray(cloudList)) {
+      purchasedColorsByMascot[key] = normalizeHexList([
+        ...(localList || []),
+        ...(cloudList || []),
+      ]);
+    }
+  }
   const frozenStreakDates = Array.from(
     new Set([...(local.frozenStreakDates || []), ...(cloud.frozenStreakDates || [])]),
   ).sort();
   const completedStreakDates = Array.from(
     new Set([...(local.completedStreakDates || []), ...(cloud.completedStreakDates || [])]),
   ).sort();
-  return { unlockedMascots, purchasedBlendColors, frozenStreakDates, completedStreakDates };
+  return {
+    unlockedMascots,
+    purchasedBlendColors,
+    purchasedColorsByMascot,
+    mascotBlendColors,
+    frozenStreakDates,
+    completedStreakDates,
+  };
 }
 
 /**

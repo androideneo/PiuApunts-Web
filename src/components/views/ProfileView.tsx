@@ -69,13 +69,16 @@ export function ProfileView({
       <section className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-5 sm:p-7 flex flex-col sm:flex-row items-center sm:items-start gap-5">
         <MascotAvatar
           mascotId={profile.mascotId}
-          variant="happy"
+          variant="static"
+          useProfilePhoto
+          roundedClassName="rounded-full"
           tint={profile.mascotTint}
           blendColor={profile.mascotBlendColor}
           blendStrength={profile.mascotBlendStrength}
           accessory={profile.mascotAccessory}
           size={88}
           floating
+          interactiveSound
         />
         <div className="flex-1 text-center sm:text-left min-w-0">
           <p className="text-xs font-semibold text-[#55B8A7]">

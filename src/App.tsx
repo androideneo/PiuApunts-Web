@@ -69,6 +69,7 @@ import {
   deleteEventFromCloud,
   deleteNoteFromCloud,
   deleteSharedChallengeFromCloud,
+  deleteStudentStatus,
   deleteTaskFromCloud,
   fetchRemoteAndroidApkUrl,
   getAuthProviderFlags,
@@ -81,6 +82,8 @@ import {
   loadCloudTasks,
   loadSharedChallengeFromCloud,
   mapAuthErrorMessage,
+  markDirectChatMessagesRead,
+  publishStudentStatus,
   registerWithEmail,
   saveRemoteAndroidApkUrl,
   saveSharedChallengeToCloud,
@@ -94,6 +97,7 @@ import {
   subscribeCloudProfile,
   subscribeMyDirectChats,
   subscribePublicRanking,
+  subscribeStudentStatuses,
   subscribeUserChallenges,
   syncAiChatToCloud,
   syncConceptMapToCloud,
@@ -103,6 +107,7 @@ import {
   syncProfileToCloud,
   syncTaskToCloud,
   testConnection,
+  toggleDirectChatReaction,
 } from './lib/firebase';
 import { getLanguageMeta, getTranslations, SUPPORTED_LANGUAGES } from './i18n/translations';
 import type {
@@ -132,6 +137,7 @@ import type {
   QuizQuestion,
   SavedConceptMap,
   ShareableChallenge,
+  StudentStatus,
   StudyNote,
   StudyTask,
   SubjectData,
@@ -147,6 +153,8 @@ import {
   decodeShareableChallenge,
   detectSubjectAndTopicHeuristic,
   getDailyAccumulatedSec,
+  getMascotBlendColor,
+  hasInfinitePoints,
   makeEmailChatId,
   mergePermanentUnlocks,
   scoreTestPoints,
@@ -382,6 +390,9 @@ function PiuApuntsShell() {
   const [pendingInvitedChallenge, setPendingInvitedChallenge] =
     useState<ShareableChallenge | null>(null);
   const [cloudRankingEntries, setCloudRankingEntries] = useState<PublicRankingEntry[]>([]);
+  const [statuses, setStatuses] = useState<StudentStatus[]>(() =>
+    loadJson<StudentStatus[]>('statuses', []),
+  );
   const [syncBusy, setSyncBusy] = useState(false);
   const [lastSyncedLabel, setLastSyncedLabel] = useState('');
 
@@ -603,6 +614,10 @@ function PiuApuntsShell() {
           ...cloudProfile,
           unlockedMascots: mergedUnlocks.unlockedMascots,
           purchasedBlendColors: mergedUnlocks.purchasedBlendColors,
+          purchasedColorsByMascot: mergedUnlocks.purchasedColorsByMascot,
+          mascotBlendColors: mergedUnlocks.mascotBlendColors,
+          frozenStreakDates: mergedUnlocks.frozenStreakDates,
+          completedStreakDates: mergedUnlocks.completedStreakDates,
           fullName: cloudProfile.fullName || cloudUser.displayName || prev.fullName,
           email: cloudUser.email || cloudProfile.email || prev.email,
           isDemoData: false,
@@ -677,6 +692,10 @@ function PiuApuntsShell() {
         return Array.from(map.values()).slice(0, 40);
       });
     });
+    const unsubStatuses = subscribeStudentStatuses((remoteStatuses) => {
+      setStatuses(remoteStatuses);
+      saveJson('statuses', remoteStatuses);
+    });
 
     return () => {
       unsubRanking();
@@ -684,6 +703,7 @@ function PiuApuntsShell() {
       unsubChallenges();
       unsubChats();
       unsubNotifs();
+      unsubStatuses();
     };
   }, [cloudUser]);
 
@@ -744,6 +764,10 @@ function PiuApuntsShell() {
                   ...cloudProfile,
                   unlockedMascots: mergedUnlocks.unlockedMascots,
                   purchasedBlendColors: mergedUnlocks.purchasedBlendColors,
+                  purchasedColorsByMascot: mergedUnlocks.purchasedColorsByMascot,
+                  mascotBlendColors: mergedUnlocks.mascotBlendColors,
+                  frozenStreakDates: mergedUnlocks.frozenStreakDates,
+                  completedStreakDates: mergedUnlocks.completedStreakDates,
                   fullName: cloudProfile.fullName || user.displayName || prev.fullName,
                   email: user.email || cloudProfile.email || prev.email,
                   isDemoData: false,
@@ -1169,15 +1193,24 @@ function PiuApuntsShell() {
     setSection('inici');
   };
 
+  const STUDY_ALLOWED_SECTIONS = new Set<NavSection>([
+    'inici',
+    'assignatures',
+    'apunts',
+    'tasques',
+    'calendari',
+    'estudi-ia',
+  ]);
+
   const isSectionLockedByStudy = (next: NavSection): boolean =>
-    studySessionActive && (next === 'comunicacio' || next === 'configuracio');
+    studySessionActive && !STUDY_ALLOWED_SECTIONS.has(next);
 
   const navigate = (next: NavSection) => {
     if (isSectionLockedByStudy(next)) {
       showToast({
         id: `focus-lock-${Date.now()}`,
         title: "Mode focus actiu",
-        body: "Acaba la sessió d'estudi abans d'entrar a Comunicació o Configuració.",
+        body: "Acaba la sessió d'estudi per entrar a Botiga, Comunicació, Reptes, Perfil o Configuració.",
         time: 'Ara',
         read: false,
         targetSection: 'inici',
@@ -1311,7 +1344,7 @@ function PiuApuntsShell() {
     setStudyPaused(false);
     setStudySessionActive(true);
     playUiSound('start');
-    if (section === 'comunicacio' || section === 'configuracio') {
+    if (!STUDY_ALLOWED_SECTIONS.has(section)) {
       setSection('inici');
     }
   };
@@ -1804,6 +1837,15 @@ function PiuApuntsShell() {
           };
         }
 
+        const pointsAwarded =
+          typeof data.pointsAwarded === 'number' && Number.isFinite(data.pointsAwarded)
+            ? Math.max(0, Math.min(15, Math.round(data.pointsAwarded)))
+            : 0;
+        const pointsReason =
+          typeof data.pointsReason === 'string' && data.pointsReason.trim()
+            ? data.pointsReason.trim()
+            : 'Pregunta a Estudi IA';
+
         const assistantMsg: AiChatMessage = {
           id: `a-${Date.now()}`,
           role: 'assistant',
@@ -1813,7 +1855,12 @@ function PiuApuntsShell() {
           modelLabel: data.modelLabel,
           organizedNote: organizedNoteRef,
           animateTyping: true,
+          pointsAwarded,
+          pointsReason,
         };
+        if (pointsAwarded > 0 && !hasInfinitePoints(profileRef.current)) {
+          handlePointsDelta(pointsAwarded, pointsReason);
+        }
         appendAiThreadMessage({
           threadId: params.threadId,
           subjectId: params.subjectId,
@@ -1825,7 +1872,9 @@ function PiuApuntsShell() {
         notifyAiFinished({
           title: organizedNoteRef
             ? `Arxiu organitzat a ${organizedNoteRef.subjectName} (+10 pts)`
-            : 'Resposta d’Estudi IA llesta',
+            : pointsAwarded > 0
+              ? `Resposta llesta (+${pointsAwarded} pt)`
+              : 'Resposta d’Estudi IA llesta',
           body: organizedNoteRef
             ? `Desat a «${organizedNoteRef.topic}» i resposta llesta a «${params.title}».`
             : `S'ha acabat la resposta al xat «${params.title}».`,
@@ -2307,10 +2356,11 @@ function PiuApuntsShell() {
 
   const handleUnlockBlendColor = (
     hex: string,
+    targetMascotId?: Exclude<MascotId, 'none'>,
   ): { ok: boolean; alreadyOwned: boolean } => {
     let outcome = { ok: false, alreadyOwned: false };
     updateProfileSafely((curr) => {
-      const res = unlockBlendColorWithPoints(curr, hex);
+      const res = unlockBlendColorWithPoints(curr, hex, undefined, targetMascotId);
       outcome = { ok: res.ok, alreadyOwned: res.alreadyOwned };
       return res.ok ? res.profile : curr;
     });
@@ -2326,7 +2376,27 @@ function PiuApuntsShell() {
     mascotBlendStrength?: number;
     mascotAccessory?: MascotAccessory;
   }) => {
-    updateProfileSafely((curr) => ({ ...curr, ...updates }));
+    updateProfileSafely((curr) => {
+      const nextMascotId = updates.mascotId !== undefined ? updates.mascotId : curr.mascotId;
+      const nextBlendMap = { ...(curr.mascotBlendColors || {}) };
+      let nextBlendColor = updates.mascotBlendColor ?? curr.mascotBlendColor;
+      if (updates.mascotId !== undefined && updates.mascotId !== curr.mascotId) {
+        if (updates.mascotId === 'none') {
+          nextBlendColor = '#FFFFFF';
+        } else {
+          nextBlendColor = updates.mascotBlendColor || getMascotBlendColor(curr, updates.mascotId);
+        }
+      }
+      if (updates.mascotBlendColor && nextMascotId && nextMascotId !== 'none') {
+        nextBlendMap[nextMascotId] = updates.mascotBlendColor.trim().toUpperCase();
+      }
+      return {
+        ...curr,
+        ...updates,
+        mascotBlendColor: nextBlendColor,
+        mascotBlendColors: nextBlendMap,
+      };
+    });
   };
 
   const handleSaveSharedChallenge = async (ch: ShareableChallenge) => {
@@ -2370,6 +2440,10 @@ function PiuApuntsShell() {
             ...cloudProfile,
             unlockedMascots: mergedUnlocks.unlockedMascots,
             purchasedBlendColors: mergedUnlocks.purchasedBlendColors,
+            purchasedColorsByMascot: mergedUnlocks.purchasedColorsByMascot,
+            mascotBlendColors: mergedUnlocks.mascotBlendColors,
+            frozenStreakDates: mergedUnlocks.frozenStreakDates,
+            completedStreakDates: mergedUnlocks.completedStreakDates,
           };
         });
       }
@@ -2464,6 +2538,8 @@ function PiuApuntsShell() {
       hour: '2-digit',
       minute: '2-digit',
     });
+    const targetThread = threads.find((th) => th.id === threadId);
+    const myEmailLower = (profile.email || '').trim().toLowerCase();
     const newMessage: ChatMessage = {
       id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       sender: 'me',
@@ -2472,16 +2548,16 @@ function PiuApuntsShell() {
       text,
       timestamp: `Avui, ${timeLabel}`,
       createdAtMs: Date.now(),
-      status: 'delivered',
+      status: hasCloudSession && targetThread?.isCloudSynced ? 'sent' : 'delivered',
       attachment,
       challengeUrl: extra?.challengeUrl,
       challengeTitle: extra?.challengeTitle,
       replyToId: extra?.replyToId,
       replyToText: extra?.replyToText,
       replyToSender: extra?.replyToSender,
+      readBy: myEmailLower ? [myEmailLower] : [],
     };
 
-    const targetThread = threads.find((th) => th.id === threadId);
     setThreads((prev) =>
       prev.map((t) =>
         t.id === threadId
@@ -2500,6 +2576,98 @@ function PiuApuntsShell() {
         participantEmails: [profile.email, targetThread.email],
         message: newMessage,
       });
+    }
+  };
+
+  const handleMarkChatRead = (threadId: string, msgIds: string[]) => {
+    const cleanEmail = (profile.email || '').trim().toLowerCase();
+    if (!cleanEmail || msgIds.length === 0) return;
+    setThreads((prev) =>
+      prev.map((t) =>
+        t.id === threadId
+          ? {
+              ...t,
+              unread: 0,
+              messages: t.messages.map((m) =>
+                msgIds.includes(m.id)
+                  ? {
+                      ...m,
+                      readBy: Array.from(new Set([...(m.readBy || []), cleanEmail])),
+                    }
+                  : m,
+              ),
+            }
+          : t,
+      ),
+    );
+    const targetThread = threads.find((th) => th.id === threadId);
+    if (hasCloudSession && targetThread?.isCloudSynced) {
+      void markDirectChatMessagesRead(threadId, cleanEmail, msgIds);
+    }
+  };
+
+  const handleToggleReaction = (threadId: string, msgId: string, emoji: string) => {
+    const cleanEmail = (profile.email || '').trim().toLowerCase() || 'me@local';
+    let currentReactions: Record<string, string[]> | undefined;
+    setThreads((prev) =>
+      prev.map((t) => {
+        if (t.id !== threadId) return t;
+        return {
+          ...t,
+          messages: t.messages.map((m) => {
+            if (m.id !== msgId) return m;
+            currentReactions = m.reactions;
+            const next: Record<string, string[]> = {};
+            for (const [k, v] of Object.entries(m.reactions || {})) {
+              if (Array.isArray(v) && v.length > 0) next[k] = [...v];
+            }
+            const list = next[emoji] || [];
+            if (list.includes(cleanEmail)) {
+              const filtered = list.filter((e) => e !== cleanEmail);
+              if (filtered.length > 0) next[emoji] = filtered;
+              else delete next[emoji];
+            } else {
+              next[emoji] = [...list, cleanEmail];
+            }
+            return {
+              ...m,
+              reactions: Object.keys(next).length > 0 ? next : undefined,
+            };
+          }),
+        };
+      }),
+    );
+    const targetThread = threads.find((th) => th.id === threadId);
+    if (hasCloudSession && targetThread?.isCloudSynced && profile.email) {
+      void toggleDirectChatReaction({
+        chatId: threadId,
+        msgId,
+        emoji,
+        myEmail: profile.email,
+        currentReactions,
+      });
+    }
+  };
+
+  const handlePublishStatus = (status: StudentStatus) => {
+    setStatuses((prev) => {
+      const next = [status, ...prev.filter((s) => s.id !== status.id)].slice(0, 40);
+      saveJson('statuses', next);
+      return next;
+    });
+    if (hasCloudSession) {
+      void publishStudentStatus(status);
+    }
+  };
+
+  const handleDeleteStatus = (statusId: string) => {
+    setStatuses((prev) => {
+      const next = prev.filter((s) => s.id !== statusId);
+      saveJson('statuses', next);
+      return next;
+    });
+    if (hasCloudSession) {
+      void deleteStudentStatus(statusId);
     }
   };
 
@@ -2791,7 +2959,9 @@ function PiuApuntsShell() {
                     className={`w-full flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-semibold cursor-pointer ${
                       active
                         ? 'bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B]'
-                        : 'text-[var(--piu-text-muted)] hover:bg-[var(--piu-surface-muted)]'
+                        : locked
+                          ? 'text-[var(--piu-text-muted)] opacity-55'
+                          : 'text-[var(--piu-text-muted)] hover:bg-[var(--piu-surface-muted)]'
                     }`}
                   >
                     <Icon className="w-4 h-4 shrink-0" />
@@ -3133,8 +3303,12 @@ function PiuApuntsShell() {
 
           {section === 'comunicacio' && (
             <CommunicationView
+              myUid={cloudUser?.uid}
               myEmail={profile.email}
               myName={profile.fullName}
+              profile={profile}
+              notes={notes}
+              statuses={statuses}
               course={profile.course}
               languageName={langMeta.nativeName}
               hasCloudSession={hasCloudSession}
@@ -3145,6 +3319,10 @@ function PiuApuntsShell() {
               onAppendIncomingMessage={handleAppendIncomingMessage}
               onCreateEmailThread={handleCreateEmailThread}
               onSyncCloudMessages={handleSyncCloudMessages}
+              onMarkChatRead={handleMarkChatRead}
+              onToggleReaction={handleToggleReaction}
+              onPublishStatus={handlePublishStatus}
+              onDeleteStatus={handleDeleteStatus}
               onChallengeFriend={(friendNameOrEmail) => {
                 setChallengeFriend(friendNameOrEmail);
                 setSection('reptes');
@@ -3244,16 +3422,22 @@ function PiuApuntsShell() {
           const item = NAV_ITEMS.find((n) => n.id === id)!;
           const Icon = item.icon;
           const active = section === id;
+          const locked = isSectionLockedByStudy(id);
           return (
             <button
               key={id}
               type="button"
               onClick={() => navigate(id)}
-              className={`flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer ${
-                active ? 'text-[#D97706] dark:text-[#F5C84C]' : 'text-[var(--piu-text-muted)]'
+              className={`relative flex flex-col items-center justify-center gap-0.5 text-[10px] font-semibold cursor-pointer ${
+                active
+                  ? 'text-[#D97706] dark:text-[#F5C84C]'
+                  : locked
+                    ? 'text-[var(--piu-text-muted)] opacity-50'
+                    : 'text-[var(--piu-text-muted)]'
               }`}
             >
               <Icon className="w-5 h-5" />
+              {locked && <Lock className="w-2.5 h-2.5 text-[#D97706] absolute top-1.5 right-3.5" />}
               <span className="truncate max-w-full px-1">{t.nav[id]}</span>
             </button>
           );

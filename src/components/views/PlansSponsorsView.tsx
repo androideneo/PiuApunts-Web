@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Check,
   Coins,
@@ -19,11 +19,14 @@ import {
   COLOR_UNLOCK_COST,
   MAX_STREAK_FREEZES,
   STREAK_FREEZE_COST,
+  formatSpendablePoints,
   getEffectiveSpendablePoints,
+  getMascotBlendColor,
   getNextFreezeCostCount,
-  getPurchasedBlendColors,
+  getPurchasedBlendColorsForMascot,
   getTodayKey,
   getUnlockedMascots,
+  hasInfinitePoints,
 } from '../../utils/gamification';
 import { playMascotSound, playUiSound } from '../../utils/soundManager';
 import { MascotAvatar } from '../MascotAvatar';
@@ -38,7 +41,7 @@ interface PlansSponsorsViewProps {
   onBuyStreakFreeze: () => { ok: boolean; error?: string };
   onUseManualFreeze: () => { ok: boolean; consumed?: number; required?: number; error?: string };
   onUnlockMascot: (mascotId: Exclude<MascotId, 'none'>, cost: number) => boolean;
-  onUnlockBlendColor: (hex: string) => { ok: boolean; alreadyOwned: boolean };
+  onUnlockBlendColor: (hex: string, mascotId?: Exclude<MascotId, 'none'>) => { ok: boolean; alreadyOwned: boolean };
   onUpdateMascot: (updates: {
     mascotId?: MascotId;
     mascotName?: string;
@@ -61,6 +64,8 @@ const PREVIEW_MOODS: Array<{ id: MascotVariant; label: string }> = [
   { id: 'happy', label: 'Feliç' },
   { id: 'thinking', label: 'Pensant' },
   { id: 'celebrating', label: 'Celebrant' },
+  { id: 'sad', label: 'Trist' },
+  { id: 'angry', label: 'Enfadat' },
 ];
 
 export function PlansSponsorsView({
@@ -79,17 +84,42 @@ export function PlansSponsorsView({
   const [notice, setNotice] = useState<{ text: string; kind: 'ok' | 'err' } | null>(null);
   const [previewMood, setPreviewMood] = useState<MascotVariant>('happy');
   const [nameDraft, setNameDraft] = useState(profile.mascotName || '');
-  const [colorDraft, setColorDraft] = useState((profile.mascotBlendColor || '#FFFFFF').toUpperCase());
+  const [selectedColorMascotId, setSelectedColorMascotId] = useState<Exclude<MascotId, 'none'>>(
+    profile.mascotId && profile.mascotId !== 'none' ? profile.mascotId : 'piu',
+  );
+  const [previewHex, setPreviewHex] = useState(() =>
+    getMascotBlendColor(
+      profile,
+      profile.mascotId && profile.mascotId !== 'none' ? profile.mascotId : 'piu',
+    ),
+  );
 
+  const isPaidPlan = currentPlanId !== 'closca';
+  const isInfinite = hasInfinitePoints({ planId: currentPlanId });
   const spendable = getEffectiveSpendablePoints(profile);
+  const spendableLabel = formatSpendablePoints({ ...profile, planId: currentPlanId });
   const unlockedMascots = getUnlockedMascots(profile);
-  const ownedColors = getPurchasedBlendColors(profile);
+  const selectedColorMascotDef = getMascotDef(selectedColorMascotId) || MASCOT_CATALOG[0];
+  const ownedColorsForSelected = getPurchasedBlendColorsForMascot(profile, selectedColorMascotId);
+  const equippedColorForSelected = getMascotBlendColor(profile, selectedColorMascotId);
+  const normalizedPreviewHex = /^#[0-9A-F]{6}$/.test(previewHex.trim().toUpperCase())
+    ? previewHex.trim().toUpperCase()
+    : equippedColorForSelected;
+  const previewIsOwned = ownedColorsForSelected.includes(normalizedPreviewHex);
+  const previewIsEquipped = normalizedPreviewHex === equippedColorForSelected;
   const ownedFreezes = Math.max(0, Math.floor(profile.streakFreezes || 0));
   const nextFreezeCost = getNextFreezeCostCount(profile);
   const todayKey = getTodayKey();
   const isTodayCompleted = (profile.completedStreakDates || []).includes(todayKey);
   const isTodayFrozen = (profile.frozenStreakDates || []).includes(todayKey);
   const activeMascotDef = getMascotDef(profile.mascotId);
+
+  useEffect(() => {
+    if (isPaidPlan && tab === 'patrocinadors') {
+      setTab('plans');
+      setSelectedSponsor(null);
+    }
+  }, [isPaidPlan, tab]);
 
   const flash = (text: string, kind: 'ok' | 'err' = 'ok') => {
     setNotice({ text, kind });
@@ -124,25 +154,41 @@ export function PlansSponsorsView({
     }
   };
 
+  const handleSelectColorMascot = (id: Exclude<MascotId, 'none'>) => {
+    playUiSound('click');
+    setSelectedColorMascotId(id);
+    setPreviewHex(getMascotBlendColor(profile, id));
+  };
+
+  const handlePreviewColor = (rawHex: string) => {
+    setPreviewHex(rawHex.trim().toUpperCase());
+  };
+
   const handleApplyColor = (rawHex: string) => {
     const hex = rawHex.trim().toUpperCase();
     if (!/^#[0-9A-F]{6}$/.test(hex)) {
       flash('Introdueix un color HEX vàlid (ex. #7DD3FC).', 'err');
       return;
     }
-    const res = onUnlockBlendColor(hex);
+    const res = onUnlockBlendColor(hex, selectedColorMascotId);
     if (res.ok) {
-      setColorDraft(hex);
+      setPreviewHex(hex);
       if (res.alreadyOwned) {
         playUiSound('click');
-        flash(`Color ${hex} aplicat a la teva mascota.`);
+        flash(`Color ${hex} aplicat a ${selectedColorMascotDef.name}.`);
       } else {
         playUiSound('coin');
-        flash(`Color ${hex} desbloquejat per sempre al teu compte!`);
+        playMascotSound(selectedColorMascotId, 'celebrating');
+        flash(
+          `Has comprat el color ${hex} per a ${selectedColorMascotDef.name} i s'ha aplicat!`,
+        );
       }
     } else {
       playUiSound('error');
-      flash(`Necessites ${COLOR_UNLOCK_COST} pt gastables per desbloquejar un color nou.`, 'err');
+      flash(
+        `Necessites ${COLOR_UNLOCK_COST} pt gastables per comprar un color nou per a ${selectedColorMascotDef.name}.`,
+        'err',
+      );
     }
   };
 
@@ -150,7 +196,11 @@ export function PlansSponsorsView({
     const res = onBuyStreakFreeze();
     if (res.ok) {
       playUiSound('freeze');
-      flash(`Has comprat +1 congelador de ratxa (-${STREAK_FREEZE_COST} pt).`);
+      flash(
+        isInfinite
+          ? `Has afegit +1 congelador de ratxa (∞ punts amb el pla Gall).`
+          : `Has comprat +1 congelador de ratxa (-${STREAK_FREEZE_COST} pt).`,
+      );
     } else if (res.error === 'max_reached') {
       playUiSound('error');
       flash(`Ja tens el màxim de ${MAX_STREAK_FREEZES} congeladors guardats.`, 'err');
@@ -183,7 +233,9 @@ export function PlansSponsorsView({
     { id: 'colors', label: 'Colors', icon: Palette },
     { id: 'congeladors', label: 'Congeladors', icon: Snowflake },
     { id: 'plans', label: 'Plans', icon: CreditCard },
-    { id: 'patrocinadors', label: 'Patrocinadors', icon: Store },
+    ...(!isPaidPlan
+      ? [{ id: 'patrocinadors' as const, label: 'Patrocinadors', icon: Store }]
+      : []),
   ];
 
   return (
@@ -204,7 +256,9 @@ export function PlansSponsorsView({
           <div>
             <h1 className="text-2xl font-extrabold text-[var(--piu-navy)]">Botiga</h1>
             <p className="text-xs sm:text-sm text-[var(--piu-text-muted)] mt-0.5">
-              Mascotes permanents, colors, congeladors de ratxa, plans i patrocinadors.
+              {isPaidPlan
+                ? 'Mascotes permanents, colors, congeladors de ratxa i plans · Sense patrocinadors.'
+                : 'Mascotes permanents, colors, congeladors de ratxa, plans i patrocinadors.'}
             </p>
           </div>
         </div>
@@ -212,7 +266,7 @@ export function PlansSponsorsView({
         <div className="flex flex-wrap items-center gap-2.5">
           <div className="inline-flex items-center gap-2 rounded-xl border border-[#F5C84C]/60 bg-[var(--piu-yellow-soft)] px-3.5 py-2 text-sm font-extrabold text-[#92400E] dark:text-[#F5C84C] tabular-nums">
             <Coins className="w-4 h-4" />
-            {spendable} pt gastables
+            {spendableLabel} pt gastables
           </div>
           <div className="inline-flex items-center gap-2 rounded-xl border border-sky-400/50 bg-sky-50 dark:bg-sky-950/35 px-3.5 py-2 text-sm font-bold text-sky-700 dark:text-sky-300 tabular-nums">
             <Snowflake className="w-4 h-4" />
@@ -358,7 +412,13 @@ export function PlansSponsorsView({
                   ))}
                   <button
                     type="button"
-                    onClick={() => setTab('colors')}
+                    onClick={() => {
+                      if (profile.mascotId && profile.mascotId !== 'none') {
+                        setSelectedColorMascotId(profile.mascotId);
+                        setPreviewHex(getMascotBlendColor(profile, profile.mascotId));
+                      }
+                      setTab('colors');
+                    }}
                     className="inline-flex items-center gap-1 rounded-lg border border-[#55B8A7] bg-[var(--piu-teal-soft)] px-2.5 py-1 text-[11px] font-bold text-[var(--piu-navy)] cursor-pointer"
                   >
                     <Palette className="w-3 h-3" />
@@ -385,14 +445,28 @@ export function PlansSponsorsView({
                 >
                   <div className="space-y-3">
                     <div className="flex items-start justify-between gap-2">
-                      <MascotAvatar
-                        mascotId={m.id}
-                        variant={previewMood}
-                        blendColor={equipped ? profile.mascotBlendColor : '#FFFFFF'}
-                        blendStrength={equipped ? profile.mascotBlendStrength : 85}
-                        size={76}
-                        interactiveSound
-                      />
+                      <div className="flex items-end gap-2">
+                        <MascotAvatar
+                          mascotId={m.id}
+                          variant={previewMood}
+                          blendColor={getMascotBlendColor(profile, m.id)}
+                          blendStrength={profile.mascotBlendStrength ?? 85}
+                          size={76}
+                          floating={m.id === 'borradog'}
+                          interactiveSound
+                        />
+                        {m.avatarSrc && (
+                          <MascotAvatar
+                            mascotId={m.id}
+                            variant="static"
+                            useProfilePhoto
+                            roundedClassName="rounded-full"
+                            blendColor={getMascotBlendColor(profile, m.id)}
+                            blendStrength={profile.mascotBlendStrength ?? 85}
+                            size={34}
+                          />
+                        )}
+                      </div>
                       <div className="flex flex-col items-end gap-1.5">
                         <span
                           className={`text-[11px] font-extrabold px-2.5 py-1 rounded-lg tabular-nums ${
@@ -432,7 +506,7 @@ export function PlansSponsorsView({
                           ? 'bg-[#55B8A7] text-white'
                           : owned
                             ? 'bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] hover:opacity-95'
-                            : spendable >= m.cost
+                            : isInfinite || spendable >= m.cost
                               ? 'bg-[#F5C84C] text-[#1E2B3B] hover:brightness-95'
                               : 'bg-[var(--piu-surface-muted)] text-[var(--piu-text-muted)]'
                       }`}
@@ -441,7 +515,9 @@ export function PlansSponsorsView({
                         ? 'Equipada'
                         : owned
                           ? 'Equipar'
-                          : `Comprar (${m.cost} pt)`}
+                          : isInfinite
+                            ? 'Desbloquejar (∞)'
+                            : `Comprar (${m.cost} pt)`}
                     </button>
                     {equipped && (
                       <button
@@ -468,126 +544,280 @@ export function PlansSponsorsView({
 
       {/* TAB: COLORS */}
       {tab === 'colors' && (
-        <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
-          <div className="lg:col-span-2 rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-6 flex flex-col items-center justify-center gap-4 text-center">
-            <MascotAvatar
-              mascotId={profile.mascotId === 'none' ? 'piu' : profile.mascotId}
-              variant="static"
-              blendColor={colorDraft}
-              blendStrength={profile.mascotBlendStrength ?? 85}
-              accessory={profile.mascotAccessory}
-              size={148}
-              floating
-              interactiveSound
-            />
-            <div>
-              <p className="text-xs font-semibold text-[#55B8A7]">Previsualització de color</p>
-              <p className="text-sm font-mono font-bold text-[var(--piu-navy)] mt-0.5">{colorDraft}</p>
-            </div>
-            <div className="w-full max-w-xs space-y-1.5 text-start">
-              <div className="flex justify-between text-xs font-semibold">
-                <span>Intensitat del tint</span>
-                <span className="tabular-nums">{profile.mascotBlendStrength ?? 85}%</span>
-              </div>
-              <input
-                type="range"
-                min={20}
-                max={100}
-                value={profile.mascotBlendStrength ?? 85}
-                onChange={(e) => onUpdateMascot({ mascotBlendStrength: Number(e.target.value) })}
-                className="w-full accent-[#55B8A7]"
-              />
-            </div>
-          </div>
-
-          <div className="lg:col-span-3 rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-5 sm:p-6 space-y-5">
-            <div>
-              <h2 className="text-lg font-extrabold text-[var(--piu-navy)]">Estudi de colors</h2>
-              <p className="text-xs text-[var(--piu-text-muted)] mt-0.5">
-                El color Original (#FFFFFF) és gratuït. Cada color nou costa {COLOR_UNLOCK_COST} pt i queda guardat per sempre al teu compte per a totes les teves mascotes.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {IMAGE_BLEND_PRESETS.map((preset) => {
-                const owned = ownedColors.includes(preset.hex.toUpperCase());
-                const active = (profile.mascotBlendColor || '#FFFFFF').toUpperCase() === preset.hex.toUpperCase();
+        <div className="space-y-5">
+          {/* Mascot selector for per-mascot color inventory */}
+          <div className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-4">
+            <p className="text-xs font-bold text-[var(--piu-text-muted)] mb-2.5">
+              Tria la mascota per previsualitzar o comprar colors (cada mascota té el seu propi inventari):
+            </p>
+            <div className="flex items-center gap-2 overflow-x-auto pb-1">
+              {MASCOT_CATALOG.map((m) => {
+                const selected = selectedColorMascotId === m.id;
+                const equippedHex = getMascotBlendColor(profile, m.id);
+                const ownedCount = getPurchasedBlendColorsForMascot(profile, m.id).length;
                 return (
                   <button
-                    key={preset.id}
+                    key={m.id}
                     type="button"
-                    onClick={() => handleApplyColor(preset.hex)}
-                    className={`rounded-xl border p-3 text-start transition-colors cursor-pointer flex items-center gap-3 ${
-                      active
+                    onClick={() => handleSelectColorMascot(m.id)}
+                    className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-start transition-colors cursor-pointer shrink-0 ${
+                      selected
                         ? 'border-[#55B8A7] bg-[var(--piu-teal-soft)]'
                         : 'border-[var(--piu-border)] hover:bg-[var(--piu-surface-muted)]'
                     }`}
                   >
-                    <span
-                      className="w-7 h-7 rounded-full border border-black/15 shrink-0"
-                      style={{ backgroundColor: preset.hex }}
+                    <MascotAvatar
+                      mascotId={m.id}
+                      variant="static"
+                      useProfilePhoto
+                      roundedClassName="rounded-full"
+                      blendColor={selected ? normalizedPreviewHex : equippedHex}
+                      blendStrength={profile.mascotBlendStrength ?? 85}
+                      size={36}
                     />
                     <span className="min-w-0">
-                      <span className="block text-xs font-bold text-[var(--piu-navy)] truncate">
-                        {preset.label}
+                      <span className="block text-xs font-extrabold text-[var(--piu-navy)] whitespace-nowrap">
+                        {m.name}
                       </span>
-                      <span className="block text-[10px] font-semibold text-[var(--piu-text-muted)]">
-                        {owned ? 'Propietat' : `${COLOR_UNLOCK_COST} pt`}
+                      <span className="block text-[10px] font-semibold text-[var(--piu-text-muted)] tabular-nums">
+                        {ownedCount} {ownedCount === 1 ? 'color' : 'colors'}
                       </span>
                     </span>
                   </button>
                 );
               })}
             </div>
+          </div>
 
-            <div className="pt-3 border-t border-[var(--piu-border)] space-y-3">
-              <p className="text-xs font-bold text-[var(--piu-navy)]">Color personalitzat (HEX)</p>
-              <div className="flex flex-wrap items-center gap-2.5">
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-5">
+            <div className="lg:col-span-2 rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-6 flex flex-col items-center justify-center gap-4 text-center">
+              <div className="flex items-center justify-center gap-5">
+                <div className="flex flex-col items-center gap-1.5">
+                  <MascotAvatar
+                    mascotId={selectedColorMascotId}
+                    variant={previewMood}
+                    blendColor={normalizedPreviewHex}
+                    blendStrength={profile.mascotBlendStrength ?? 85}
+                    accessory={profile.mascotAccessory}
+                    size={128}
+                    floating={selectedColorMascotId === 'borradog' || previewMood === 'static'}
+                    interactiveSound
+                  />
+                  <span className="text-[10px] font-semibold text-[var(--piu-text-muted)]">
+                    Mascota animada
+                  </span>
+                </div>
+                <div className="flex flex-col items-center gap-1.5">
+                  <MascotAvatar
+                    mascotId={selectedColorMascotId}
+                    variant="static"
+                    useProfilePhoto
+                    roundedClassName="rounded-full"
+                    blendColor={normalizedPreviewHex}
+                    blendStrength={profile.mascotBlendStrength ?? 85}
+                    size={84}
+                    interactiveSound
+                  />
+                  <span className="text-[10px] font-semibold text-[var(--piu-text-muted)]">
+                    Foto de perfil
+                  </span>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap justify-center gap-1">
+                {PREVIEW_MOODS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => {
+                      setPreviewMood(m.id);
+                      playMascotSound(selectedColorMascotId, m.id);
+                    }}
+                    className={`rounded-lg px-2 py-0.5 text-[10px] font-semibold border cursor-pointer ${
+                      previewMood === m.id
+                        ? 'bg-[#55B8A7] text-white border-transparent'
+                        : 'border-[var(--piu-border)] text-[var(--piu-text-muted)] hover:bg-[var(--piu-surface-muted)]'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <p className="text-xs font-semibold text-[#55B8A7]">
+                  Previsualització per a {selectedColorMascotDef.name}
+                  {!previewIsOwned ? ' (encara no comprat)' : previewIsEquipped ? ' (equipat)' : ' (en propietat)'}
+                </p>
+                <p className="text-sm font-mono font-bold text-[var(--piu-navy)] mt-0.5">
+                  {normalizedPreviewHex}
+                </p>
+              </div>
+
+              <div className="w-full max-w-xs space-y-1.5 text-start">
+                <div className="flex justify-between text-xs font-semibold">
+                  <span>Intensitat del tint</span>
+                  <span className="tabular-nums">{profile.mascotBlendStrength ?? 85}%</span>
+                </div>
                 <input
-                  type="color"
-                  value={/^#[0-9A-F]{6}$/.test(colorDraft) ? colorDraft : '#7DD3FC'}
-                  onChange={(e) => setColorDraft(e.target.value.toUpperCase())}
-                  className="w-11 h-10 rounded-xl border border-[var(--piu-border)] cursor-pointer bg-transparent"
+                  type="range"
+                  min={20}
+                  max={100}
+                  value={profile.mascotBlendStrength ?? 85}
+                  onChange={(e) => onUpdateMascot({ mascotBlendStrength: Number(e.target.value) })}
+                  className="w-full accent-[#55B8A7]"
                 />
-                <input
-                  type="text"
-                  value={colorDraft}
-                  maxLength={7}
-                  onChange={(e) => setColorDraft(e.target.value.toUpperCase())}
-                  placeholder="#7DD3FC"
-                  className="w-32 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-2 text-xs font-mono font-bold"
-                />
+              </div>
+
+              <div className="w-full max-w-xs flex gap-2">
                 <button
                   type="button"
-                  onClick={() => handleApplyColor(colorDraft)}
-                  className="rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] text-xs font-bold px-4 py-2.5 cursor-pointer"
+                  disabled={previewIsEquipped && previewIsOwned}
+                  onClick={() => handleApplyColor(normalizedPreviewHex)}
+                  className={`flex-1 rounded-xl py-2.5 px-4 text-xs font-bold transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-default ${
+                    previewIsOwned
+                      ? 'bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B]'
+                      : isInfinite || spendable >= COLOR_UNLOCK_COST
+                        ? 'bg-[#F5C84C] text-[#1E2B3B] hover:brightness-95'
+                        : 'bg-[var(--piu-surface-muted)] text-[var(--piu-text-muted)]'
+                  }`}
                 >
-                  {ownedColors.includes(colorDraft)
-                    ? 'Aplicar color'
-                    : `Desbloquejar (${COLOR_UNLOCK_COST} pt)`}
+                  {previewIsEquipped && previewIsOwned
+                    ? 'Color aplicat'
+                    : previewIsOwned
+                      ? 'Aplicar color'
+                      : isInfinite
+                        ? `Comprar i aplicar (∞)`
+                        : `Comprar i aplicar (${COLOR_UNLOCK_COST} pt)`}
                 </button>
+                {!previewIsEquipped && (
+                  <button
+                    type="button"
+                    onClick={() => setPreviewHex(equippedColorForSelected)}
+                    className="rounded-xl border border-[var(--piu-border)] px-3 py-2 text-xs font-semibold text-[var(--piu-text-muted)] hover:bg-[var(--piu-surface-muted)] cursor-pointer"
+                  >
+                    Restaura
+                  </button>
+                )}
               </div>
-              {ownedColors.length > 0 && (
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  <span className="text-[11px] font-semibold text-[var(--piu-text-muted)] me-1">
-                    Els teus colors:
-                  </span>
-                  {ownedColors.map((hex) => (
+            </div>
+
+            <div className="lg:col-span-3 rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-5 sm:p-6 space-y-5">
+              <div>
+                <h2 className="text-lg font-extrabold text-[var(--piu-navy)]">
+                  Inventari de colors · {selectedColorMascotDef.name}
+                </h2>
+                <p className="text-xs text-[var(--piu-text-muted)] mt-0.5">
+                  Toca qualsevol color per <strong>previsualitzar-lo gratis</strong> abans de comprar-lo. Cada color nou costa {COLOR_UNLOCK_COST} pt i només es desbloqueja per a <strong>{selectedColorMascotDef.name}</strong> (el color Original #FFFFFF sempre és gratuït).
+                </p>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
+                {IMAGE_BLEND_PRESETS.map((preset) => {
+                  const presetHex = preset.hex.toUpperCase();
+                  const owned = ownedColorsForSelected.includes(presetHex);
+                  const equipped = equippedColorForSelected === presetHex;
+                  const previewing = normalizedPreviewHex === presetHex;
+                  return (
                     <button
-                      key={hex}
+                      key={preset.id}
                       type="button"
-                      title={hex}
-                      onClick={() => handleApplyColor(hex)}
-                      className={`w-6 h-6 rounded-full border cursor-pointer ${
-                        (profile.mascotBlendColor || '#FFFFFF').toUpperCase() === hex
-                          ? 'ring-2 ring-[#55B8A7] border-white'
-                          : 'border-black/20'
+                      onClick={() => {
+                        playUiSound('click');
+                        handlePreviewColor(presetHex);
+                      }}
+                      className={`rounded-xl border p-3 text-start transition-colors cursor-pointer flex items-center gap-3 ${
+                        previewing
+                          ? 'border-[#55B8A7] bg-[var(--piu-teal-soft)] ring-1 ring-[#55B8A7]'
+                          : equipped
+                            ? 'border-[#F5C84C] bg-[var(--piu-yellow-soft)]/50'
+                            : 'border-[var(--piu-border)] hover:bg-[var(--piu-surface-muted)]'
                       }`}
-                      style={{ backgroundColor: hex }}
-                    />
-                  ))}
+                    >
+                      <span
+                        className="w-7 h-7 rounded-full border border-black/15 shrink-0"
+                        style={{ backgroundColor: preset.hex }}
+                      />
+                      <span className="min-w-0">
+                        <span className="block text-xs font-bold text-[var(--piu-navy)] truncate">
+                          {preset.label}
+                        </span>
+                        <span className="block text-[10px] font-semibold text-[var(--piu-text-muted)]">
+                          {equipped
+                            ? 'Equipat'
+                            : owned
+                              ? 'Propietat'
+                              : isInfinite
+                                ? 'Vista prèvia · ∞'
+                                : `Vista prèvia · ${COLOR_UNLOCK_COST} pt`}
+                        </span>
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="pt-3 border-t border-[var(--piu-border)] space-y-3">
+                <p className="text-xs font-bold text-[var(--piu-navy)]">
+                  Color personalitzat (HEX) — previsualització en directe
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <input
+                    type="color"
+                    value={/^#[0-9A-F]{6}$/.test(previewHex) ? previewHex : '#7DD3FC'}
+                    onChange={(e) => handlePreviewColor(e.target.value)}
+                    className="w-11 h-10 rounded-xl border border-[var(--piu-border)] cursor-pointer bg-transparent"
+                  />
+                  <input
+                    type="text"
+                    value={previewHex}
+                    maxLength={7}
+                    onChange={(e) => handlePreviewColor(e.target.value)}
+                    placeholder="#7DD3FC"
+                    className="w-32 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-2 text-xs font-mono font-bold"
+                  />
+                  <button
+                    type="button"
+                    disabled={previewIsEquipped && previewIsOwned}
+                    onClick={() => handleApplyColor(previewHex)}
+                    className="rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] text-xs font-bold px-4 py-2.5 cursor-pointer disabled:opacity-60 disabled:cursor-default"
+                  >
+                    {previewIsEquipped && previewIsOwned
+                      ? 'Aplicat'
+                      : previewIsOwned
+                        ? 'Aplicar color'
+                        : isInfinite
+                          ? `Comprar per ${selectedColorMascotDef.name} (∞)`
+                          : `Comprar per ${selectedColorMascotDef.name} (${COLOR_UNLOCK_COST} pt)`}
+                  </button>
                 </div>
-              )}
+                {ownedColorsForSelected.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                    <span className="text-[11px] font-semibold text-[var(--piu-text-muted)] me-1">
+                      Colors de {selectedColorMascotDef.name}:
+                    </span>
+                    {ownedColorsForSelected.map((hex) => (
+                      <button
+                        key={hex}
+                        type="button"
+                        title={`${hex} (toca per previsualitzar o aplicar)`}
+                        onClick={() => {
+                          playUiSound('click');
+                          handlePreviewColor(hex);
+                        }}
+                        className={`w-6 h-6 rounded-full border cursor-pointer ${
+                          equippedColorForSelected === hex
+                            ? 'ring-2 ring-[#55B8A7] border-white'
+                            : normalizedPreviewHex === hex
+                              ? 'ring-2 ring-[#F5C84C] border-white'
+                              : 'border-black/20'
+                        }`}
+                        style={{ backgroundColor: hex }}
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>
@@ -651,7 +881,7 @@ export function PlansSponsorsView({
                 className="flex-1 inline-flex items-center justify-center gap-2 rounded-xl bg-[#26364A] dark:bg-[#F5C84C] text-white dark:text-[#1E2B3B] font-bold text-sm py-3 px-4 cursor-pointer disabled:opacity-50"
               >
                 <Snowflake className="w-4 h-4" />
-                Comprar (+1) · {STREAK_FREEZE_COST} pt
+                {isInfinite ? 'Afegir (+1) · ∞' : `Comprar (+1) · ${STREAK_FREEZE_COST} pt`}
               </button>
               <button
                 type="button"
@@ -773,7 +1003,7 @@ export function PlansSponsorsView({
       )}
 
       {/* TAB: PATROCINADORS */}
-      {tab === 'patrocinadors' && (
+      {!isPaidPlan && tab === 'patrocinadors' && (
         <section className="space-y-4">
           <div>
             <h2 className="text-xl font-extrabold text-[var(--piu-navy)]">

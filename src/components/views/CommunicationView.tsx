@@ -1,31 +1,52 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  BookOpen,
+  Check,
   CheckCheck,
   Clock,
+  Flame,
   Loader2,
   Mail,
   MessageSquarePlus,
   Paperclip,
+  Plus,
   Reply,
   Search,
   Send,
   Smile,
+  Sparkles,
   Swords,
+  Trash2,
   X,
 } from 'lucide-react';
 import { getOfficeHoursForSubject, isWithinOfficeHours } from '../../data/esoSubjects';
+import { getMascotDef } from '../../data/mascots';
 import { findPublicProfileByEmail, subscribeDirectChatMessages } from '../../lib/firebase';
-import type { ChatAttachment, ChatMessage, ConversationThread, SubjectData } from '../../types/piu';
+import type {
+  ChatAttachment,
+  ChatMessage,
+  ConversationThread,
+  MascotId,
+  StudentStatus,
+  StudentStatusKind,
+  StudyNote,
+  SubjectData,
+  UserProfile,
+} from '../../types/piu';
 import { validateEmailFormat } from '../../utils/academicLogic';
-import { makeEmailChatId } from '../../utils/gamification';
-import { playNotificationSound, playUiSound } from '../../utils/soundManager';
+import { getUnlockedMascots, makeEmailChatId } from '../../utils/gamification';
+import { playMascotSound, playNotificationSound, playUiSound } from '../../utils/soundManager';
 import { MascotAvatar } from '../MascotAvatar';
 import { RichText } from '../RichText';
 
 interface CommunicationViewProps {
+  myUid?: string;
   myEmail: string;
   myName: string;
+  profile?: UserProfile;
+  notes?: StudyNote[];
+  statuses?: StudentStatus[];
   course?: string;
   languageName?: string;
   hasCloudSession: boolean;
@@ -52,11 +73,16 @@ interface CommunicationViewProps {
   ) => void;
   onCreateEmailThread: (thread: ConversationThread) => void;
   onSyncCloudMessages?: (threadId: string, msgs: ChatMessage[]) => void;
+  onMarkChatRead?: (threadId: string, msgIds: string[]) => void;
+  onToggleReaction?: (threadId: string, msgId: string, emoji: string) => void;
+  onPublishStatus?: (status: StudentStatus) => void;
+  onDeleteStatus?: (statusId: string) => void;
   onChallengeFriend: (friendEmailOrName: string) => void;
   onOpenChallengeUrl?: (url: string) => void;
 }
 
-const QUICK_EMOJIS = ['😊', '👏', '🔥', '📚', '✅', '💡', '🎯', '🚀', '👍', '😄'];
+const QUICK_EMOJIS = ['😊', '👏', '🔥', '📚', '✅', '💡', '🎯', '🚀', '👍', '😄', '❤️', '😂', '😮', '🎉', '✨', '🧠'];
+const REACTION_EMOJIS = ['👍', '❤️', '😂', '🔥', '👏', '😮'];
 const TEACHER_QUICK_PROMPTS = [
   "Pots explicar-me aquest tema pas a pas?",
   "Què entrarà a l'examen?",
@@ -64,7 +90,12 @@ const TEACHER_QUICK_PROMPTS = [
 ];
 
 export function CommunicationView({
+  myUid,
   myEmail,
+  myName,
+  profile,
+  notes = [],
+  statuses = [],
   languageName = 'Català',
   hasCloudSession,
   threads,
@@ -74,6 +105,10 @@ export function CommunicationView({
   onAppendIncomingMessage,
   onCreateEmailThread,
   onSyncCloudMessages,
+  onMarkChatRead,
+  onToggleReaction,
+  onPublishStatus,
+  onDeleteStatus,
   onChallengeFriend,
   onOpenChallengeUrl,
 }: CommunicationViewProps) {
@@ -83,6 +118,7 @@ export function CommunicationView({
   const [mobileShowChat, setMobileShowChat] = useState<boolean>(Boolean(initialThreadId));
   const [input, setInput] = useState('');
   const [showEmoji, setShowEmoji] = useState(false);
+  const [reactionTargetId, setReactionTargetId] = useState<string | null>(null);
   const [pendingAttachment, setPendingAttachment] = useState<ChatAttachment | null>(null);
   const [replyingTo, setReplyingTo] = useState<ChatMessage | null>(null);
   const [typingThreadIds, setTypingThreadIds] = useState<string[]>([]);
@@ -94,14 +130,55 @@ export function CommunicationView({
   const [newChatBusy, setNewChatBusy] = useState(false);
   const [newChatError, setNewChatError] = useState('');
 
+  // Statuses (Estats): strictly limited to apunts | mascota | ratxa
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [statusKind, setStatusKind] = useState<StudentStatusKind>('apunts');
+  const [selectedStatusNoteId, setSelectedStatusNoteId] = useState<string>(notes[0]?.id || '');
+  const [selectedStatusMascotId, setSelectedStatusMascotId] = useState<Exclude<MascotId, 'none'> | ''>('');
+  const [viewingStatus, setViewingStatus] = useState<StudentStatus | null>(null);
+  const [statusFeedback, setStatusFeedback] = useState('');
+
   const fileRef = useRef<HTMLInputElement | null>(null);
   const endRef = useRef<HTMLDivElement | null>(null);
   const onSyncRef = useRef(onSyncCloudMessages);
+  const onMarkReadRef = useRef(onMarkChatRead);
   const seenMsgIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     onSyncRef.current = onSyncCloudMessages;
   }, [onSyncCloudMessages]);
+
+  useEffect(() => {
+    onMarkReadRef.current = onMarkChatRead;
+  }, [onMarkChatRead]);
+
+  const normalizedMe = (myEmail || '').trim().toLowerCase();
+
+  const unlockedMascots = useMemo(() => {
+    if (!profile) return [] as Exclude<MascotId, 'none'>[];
+    const base = getUnlockedMascots(profile);
+    if (profile.mascotId && profile.mascotId !== 'none' && !base.includes(profile.mascotId)) {
+      return [profile.mascotId, ...base];
+    }
+    return base;
+  }, [profile]);
+
+  useEffect(() => {
+    if (!selectedStatusNoteId && notes.length > 0) {
+      setSelectedStatusNoteId(notes[0].id);
+    }
+  }, [notes, selectedStatusNoteId]);
+
+  useEffect(() => {
+    if (!selectedStatusMascotId && unlockedMascots.length > 0) {
+      setSelectedStatusMascotId(unlockedMascots[0]);
+    }
+  }, [unlockedMascots, selectedStatusMascotId]);
+
+  const activeStatuses = useMemo(() => {
+    const nowIso = new Date().toISOString();
+    return statuses.filter((s) => !s.expiresAtIso || s.expiresAtIso >= nowIso);
+  }, [statuses]);
 
   const visibleThreads = threads.filter((t) => {
     if (filterKind !== 'tots' && t.kind !== filterKind) return false;
@@ -139,12 +216,12 @@ export function CommunicationView({
     endRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [activeThread?.id, activeThread?.messages.length, isActiveTeacherTyping]);
 
-  // Real-time Firestore listener for email-based cloud chats (WhatsApp-style)
+  // Real-time Firestore listener for email-based cloud chats (WhatsApp-style read receipts)
   useEffect(() => {
-    if (!hasCloudSession || !activeThread?.isCloudSynced || !myEmail) return undefined;
+    if (!hasCloudSession || !activeThread?.isCloudSynced || !normalizedMe) return undefined;
     const threadId = activeThread.id;
     let primed = false;
-    const unsub = subscribeDirectChatMessages(threadId, myEmail, (cloudMsgs) => {
+    const unsub = subscribeDirectChatMessages(threadId, normalizedMe, (cloudMsgs) => {
       if (cloudMsgs.length > 0) {
         if (primed) {
           const hasNewIncoming = cloudMsgs.some(
@@ -155,38 +232,44 @@ export function CommunicationView({
         cloudMsgs.forEach((m) => seenMsgIdsRef.current.add(m.id));
         primed = true;
         onSyncRef.current?.(threadId, cloudMsgs);
+
+        const unreadIncomingIds = cloudMsgs
+          .filter(
+            (m) =>
+              m.sender === 'other' &&
+              !(m.readBy || []).map((e) => e.toLowerCase()).includes(normalizedMe),
+          )
+          .map((m) => m.id);
+        if (unreadIncomingIds.length > 0) {
+          onMarkReadRef.current?.(threadId, unreadIncomingIds);
+        }
       }
     });
     return () => unsub();
-  }, [hasCloudSession, activeThread?.id, activeThread?.isCloudSynced, myEmail]);
+  }, [hasCloudSession, activeThread?.id, activeThread?.isCloudSynced, normalizedMe]);
 
   const handleTeacherReply = async (thread: ConversationThread, messageText: string) => {
     if (!onAppendIncomingMessage) return;
     const hours = resolveThreadHours(thread);
     const available = isWithinOfficeHours(hours);
-    const subjName =
-      subjects.find((s) => s.id === thread.subjectId)?.name || thread.name.replace(/^Professor\/a d[e']?\s*/i, '');
 
-    setTypingThreadIds((prev) => (prev.includes(thread.id) ? prev : [...prev, thread.id]));
-
+    // Outside office hours: teacher must stay completely silent (no typing dots, no auto-reply).
     if (!available) {
-      window.setTimeout(() => {
-        onAppendIncomingMessage(
-          thread.id,
-          thread.name,
-          thread.email || '',
-          `Ara soc fora d'horari de dubtes (${hours.label}). Torna a escriure dins aquesta franja i t'ho aclareixo.`,
-        );
-        setTypingThreadIds((prev) => prev.filter((id) => id !== thread.id));
-      }, 750);
       return;
     }
+
+    const subjName =
+      subjects.find((s) => s.id === thread.subjectId)?.name ||
+      thread.name.replace(/^Professor\/a d[e']?\s*/i, '');
+
+    setTypingThreadIds((prev) => (prev.includes(thread.id) ? prev : [...prev, thread.id]));
 
     try {
       const resp = await fetch('/api/ai/teacher-reply', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          subjectId: thread.subjectId,
           subjectName: subjName,
           teacherRole: thread.name,
           officeHoursLabel: hours.label,
@@ -196,19 +279,13 @@ export function CommunicationView({
         }),
       });
       const data = await resp.json();
-      const replyText =
-        resp.ok && typeof data.reply === 'string' && data.reply.trim()
-          ? data.reply.trim()
-          : 'Revisa els conceptes bàsics del tema i envia-m’ho concretat pas a pas si et queda algun dubte.';
-      onAppendIncomingMessage(thread.id, thread.name, thread.email || '', replyText);
+      if (!resp.ok || typeof data.reply !== 'string' || !data.reply.trim()) {
+        return;
+      }
+      onAppendIncomingMessage(thread.id, thread.name, thread.email || '', data.reply.trim());
       playNotificationSound();
     } catch {
-      onAppendIncomingMessage(
-        thread.id,
-        thread.name,
-        thread.email || '',
-        'No he pogut carregar la resposta ara mateix. Prova d’enviar el dubte d’aquí un moment.',
-      );
+      // Keep quiet on transient network failure for realism
     } finally {
       setTypingThreadIds((prev) => prev.filter((id) => id !== thread.id));
     }
@@ -236,6 +313,7 @@ export function CommunicationView({
     setPendingAttachment(null);
     setReplyingTo(null);
     setShowEmoji(false);
+    setReactionTargetId(null);
 
     if (currentThread.kind === 'professor') {
       void handleTeacherReply(currentThread, messageText);
@@ -262,7 +340,7 @@ export function CommunicationView({
       setNewChatError('Introdueix un correu electrònic vàlid (ex. amic@savi.cat).');
       return;
     }
-    if (myEmail && cleanEmail === myEmail.trim().toLowerCase()) {
+    if (normalizedMe && cleanEmail === normalizedMe) {
       setNewChatError('No pots obrir un xat amb el teu propi correu.');
       return;
     }
@@ -306,13 +384,93 @@ export function CommunicationView({
     }
   };
 
+  const handlePublishSelectedStatus = () => {
+    if (!onPublishStatus) return;
+    setStatusFeedback('');
+    const now = new Date();
+    const expires = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const authorMascotId: MascotId = profile?.mascotId || 'none';
+    const authorBlendColor = (profile?.mascotBlendColor || '#FFFFFF').toUpperCase();
+
+    let payload: StudentStatus | null = null;
+    if (statusKind === 'apunts') {
+      const note = notes.find((n) => n.id === selectedStatusNoteId);
+      if (!note) {
+        setStatusFeedback('Primer puja o crea uns apunts per poder compartir-los a un estat.');
+        return;
+      }
+      const subjName = subjects.find((s) => s.id === note.subjectId)?.name || 'Apunts';
+      payload = {
+        id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        authorUid: myUid,
+        authorEmail: normalizedMe || 'estudiant@piuapunts.local',
+        authorName: myName || 'Estudiant',
+        authorMascotId,
+        authorBlendColor,
+        kind: 'apunts',
+        title: note.title,
+        subtitle: `${subjName}${note.topic ? ` · ${note.topic}` : ''}`,
+        noteId: note.id,
+        noteContent: note.content.slice(0, 1200),
+        createdAtIso: now.toISOString(),
+        expiresAtIso: expires.toISOString(),
+      };
+    } else if (statusKind === 'mascota') {
+      const chosen = selectedStatusMascotId || unlockedMascots[0];
+      if (!chosen) {
+        setStatusFeedback('Encara no tens cap mascota desbloquejada. Visita la Botiga!');
+        return;
+      }
+      const def = getMascotDef(chosen);
+      payload = {
+        id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        authorUid: myUid,
+        authorEmail: normalizedMe || 'estudiant@piuapunts.local',
+        authorName: myName || 'Estudiant',
+        authorMascotId,
+        authorBlendColor,
+        kind: 'mascota',
+        title: `He aconseguit ${def?.name || chosen}!`,
+        subtitle: def?.specialty || 'Mascota de PiuApunts',
+        mascotId: chosen,
+        createdAtIso: now.toISOString(),
+        expiresAtIso: expires.toISOString(),
+      };
+      playMascotSound(chosen, 'celebrating');
+    } else {
+      const streak = Math.max(0, profile?.streak || 0);
+      if (streak <= 0) {
+        setStatusFeedback('Completa la teva primera ratxa d’estudi per publicar aquest estat.');
+        return;
+      }
+      payload = {
+        id: `st-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        authorUid: myUid,
+        authorEmail: normalizedMe || 'estudiant@piuapunts.local',
+        authorName: myName || 'Estudiant',
+        authorMascotId,
+        authorBlendColor,
+        kind: 'ratxa',
+        title: `Ratxa de ${streak} ${streak === 1 ? 'dia' : 'dies'}!`,
+        subtitle: 'Objectiu diari d’estudi completat',
+        streakCount: streak,
+        createdAtIso: now.toISOString(),
+        expiresAtIso: expires.toISOString(),
+      };
+      playUiSound('streak');
+    }
+
+    onPublishStatus(payload);
+    setStatusModalOpen(false);
+  };
+
   return (
     <div className="space-y-4 piu-enter">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-2xl font-extrabold text-[var(--piu-navy)]">Comunicació</h1>
           <p className="text-xs sm:text-sm text-[var(--piu-text-muted)] mt-0.5">
-            Xats per correu amb companys i professorat per assignatura · El teu correu:{' '}
+            Xats per correu, estats d’estudi i professorat · El teu correu:{' '}
             <span className="font-mono font-semibold text-[var(--piu-navy)]">{myEmail}</span>
           </p>
         </div>
@@ -326,8 +484,68 @@ export function CommunicationView({
         </button>
       </div>
 
+      {/* WhatsApp-style Study Statuses Strip (strictly Apunts, Mascota, or Ratxa) */}
+      <div className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] px-4 py-3">
+        <div className="flex items-center justify-between gap-2 mb-2.5">
+          <p className="text-xs font-extrabold text-[var(--piu-navy)]">Estats (només apunts, mascotes o ratxes)</p>
+          <span className="text-[10px] font-semibold text-[var(--piu-text-muted)]">
+            {activeStatuses.length} {activeStatuses.length === 1 ? 'actiu' : 'actius'} · 24h
+          </span>
+        </div>
+        <div className="flex items-center gap-3 overflow-x-auto pb-1">
+          <button
+            type="button"
+            onClick={() => {
+              setStatusFeedback('');
+              setStatusModalOpen(true);
+            }}
+            className="flex flex-col items-center gap-1 shrink-0 cursor-pointer group"
+          >
+            <span className="relative w-12 h-12 rounded-full border-2 border-dashed border-[#00A884] bg-[#00A884]/10 flex items-center justify-center group-hover:bg-[#00A884]/20 transition-colors">
+              <Plus className="w-5 h-5 text-[#00A884]" />
+            </span>
+            <span className="text-[10px] font-bold text-[var(--piu-navy)] max-w-[64px] truncate">
+              El meu estat
+            </span>
+          </button>
+
+          {activeStatuses.map((st) => {
+            const ringColor =
+              st.kind === 'apunts'
+                ? 'ring-[#55B8A7]'
+                : st.kind === 'mascota'
+                  ? 'ring-[#F5C84C]'
+                  : 'ring-[#EA580C]';
+            const BadgeIcon = st.kind === 'apunts' ? BookOpen : st.kind === 'mascota' ? Sparkles : Flame;
+            return (
+              <button
+                key={st.id}
+                type="button"
+                onClick={() => setViewingStatus(st)}
+                className="flex flex-col items-center gap-1 shrink-0 cursor-pointer"
+              >
+                <span className={`relative rounded-full p-0.5 ring-2 ${ringColor}`}>
+                  <MascotAvatar
+                    mascotId={st.kind === 'mascota' && st.mascotId ? st.mascotId : st.authorMascotId}
+                    blendColor={st.authorBlendColor}
+                    size={42}
+                    roundedClassName="rounded-full"
+                  />
+                  <span className="absolute -bottom-0.5 -end-0.5 w-4 h-4 rounded-full bg-[var(--piu-surface)] border border-[var(--piu-border)] flex items-center justify-center">
+                    <BadgeIcon className="w-2.5 h-2.5 text-[var(--piu-navy)]" />
+                  </span>
+                </span>
+                <span className="text-[10px] font-semibold text-[var(--piu-text-muted)] max-w-[66px] truncate">
+                  {st.authorEmail === normalizedMe ? 'Tu' : st.authorName.split(' ')[0]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
       {/* WhatsApp-style Split Messenger */}
-      <div className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] overflow-hidden grid grid-cols-1 lg:grid-cols-[340px_1fr] h-[68vh] min-h-[500px]">
+      <div className="rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] overflow-hidden grid grid-cols-1 lg:grid-cols-[340px_1fr] h-[64vh] min-h-[480px]">
         {/* Left Sidebar */}
         <aside
           className={`border-e border-[var(--piu-border)] flex flex-col min-h-0 ${
@@ -398,6 +616,7 @@ export function CommunicationView({
                     onClick={() => {
                       setActiveId(t.id);
                       setMobileShowChat(true);
+                      setReactionTargetId(null);
                     }}
                     className={`w-full px-3.5 py-3 text-left flex items-center gap-3 transition-colors cursor-pointer ${
                       active
@@ -427,18 +646,29 @@ export function CommunicationView({
                       </div>
                       <p className="text-[10px] font-mono text-[#55B8A7] truncate">
                         {isTeacher && hours
-                          ? `Horari ${hours.label} · ${availableNow ? 'Disponible' : 'Fora d’horari'}`
+                          ? `${hours.label} · ${availableNow ? 'Disponible' : 'Fora d’horari'}`
                           : t.email || t.subtitle}
                       </p>
                       <div className="flex items-center justify-between gap-2 mt-0.5">
-                        <p className="text-xs text-[var(--piu-text-muted)] truncate">
-                          {isTyping
-                            ? 'escribint...'
-                            : last
-                              ? last.sender === 'me'
-                                ? `Tu: ${last.text}`
-                                : last.text
-                              : 'Comença a xatejar'}
+                        <p className="text-xs text-[var(--piu-text-muted)] truncate flex items-center gap-1">
+                          {last?.sender === 'me' && !isTyping && (
+                            last.status === 'sent' ? (
+                              <Check className="w-3 h-3 shrink-0" />
+                            ) : (
+                              <CheckCheck
+                                className={`w-3.5 h-3.5 shrink-0 ${
+                                  last.status === 'read' ? 'text-[#53BDEB]' : ''
+                                }`}
+                              />
+                            )
+                          )}
+                          <span className="truncate">
+                            {isTyping
+                              ? 'escribint...'
+                              : last
+                                ? last.text
+                                : 'Comença a xatejar'}
+                          </span>
                         </p>
                         {t.unread > 0 && (
                           <span className="min-w-[18px] h-[18px] rounded-full bg-[#22C55E] text-white text-[10px] font-extrabold flex items-center justify-center px-1 shrink-0 tabular-nums">
@@ -519,7 +749,7 @@ export function CommunicationView({
               </div>
 
               {/* WhatsApp-style Message Feed */}
-              <div className="flex-1 overflow-y-auto piu-scroll p-4 sm:p-5 space-y-2.5 piu-wa-pattern">
+              <div className="flex-1 overflow-y-auto piu-scroll p-4 sm:p-5 space-y-3 piu-wa-pattern">
                 <div className="flex justify-center mb-2">
                   <span className="rounded-lg bg-[var(--piu-surface)]/90 border border-[var(--piu-border)] px-3 py-1 text-[10px] font-semibold text-[var(--piu-text-muted)] shadow-2xs">
                     {activeThread.kind === 'professor' && activeTeacherHours
@@ -540,100 +770,184 @@ export function CommunicationView({
 
                 {activeThread.messages.map((msg) => {
                   const isMe = msg.sender === 'me';
+                  const reactionEntries = Object.entries(msg.reactions || {}).filter(
+                    ([, users]) => Array.isArray(users) && users.length > 0,
+                  );
+                  const showReactBar = reactionTargetId === msg.id;
+
                   return (
                     <div
                       key={msg.id}
-                      className={`group flex ${isMe ? 'justify-end' : 'justify-start'} items-end gap-1.5 piu-enter`}
+                      className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} piu-enter`}
                     >
-                      {isMe && (
-                        <button
-                          type="button"
-                          onClick={() => setReplyingTo(msg)}
-                          aria-label="Respon a aquest missatge"
-                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-lg bg-[var(--piu-surface)]/90 text-[var(--piu-text-muted)] hover:text-[var(--piu-navy)] cursor-pointer transition-opacity"
-                        >
-                          <Reply className="w-3.5 h-3.5" />
-                        </button>
-                      )}
                       <div
-                        className={`max-w-[82%] sm:max-w-[70%] rounded-2xl px-3.5 py-2.5 text-sm shadow-2xs ${
-                          isMe
-                            ? 'bg-[#D9FDD3] dark:bg-[#005C4B] text-[#111B21] dark:text-[#E9EDEF] rounded-tr-xs'
-                            : 'bg-white dark:bg-[#202C33] text-[#111B21] dark:text-[#E9EDEF] rounded-tl-xs'
-                        }`}
+                        className={`group flex ${isMe ? 'justify-end' : 'justify-start'} items-end gap-1.5 w-full relative`}
                       >
-                        {msg.replyToText && (
-                          <div className="mb-1.5 rounded-lg border-s-2 border-[#00A884] bg-black/5 dark:bg-white/10 px-2.5 py-1 text-[11px]">
-                            <p className="font-bold text-[#0F766E] dark:text-[#6EE7B7]">
-                              {msg.replyToSender || 'Missatge'}
-                            </p>
-                            <p className="truncate opacity-80">{msg.replyToText}</p>
-                          </div>
-                        )}
-
-                        {isMe ? (
-                          <p className="whitespace-pre-wrap break-words">{msg.text}</p>
-                        ) : (
-                          <RichText content={msg.text} />
-                        )}
-
-                        {msg.challengeUrl && (
-                          <div className="mt-2 rounded-xl border border-[#F5C84C] bg-[#FFFDF5] dark:bg-[#1A2634] p-2.5 flex items-center justify-between gap-2 text-xs">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <Swords className="w-4 h-4 text-[#D97706] shrink-0" />
-                              <span className="font-bold text-[var(--piu-navy)] truncate">
-                                {msg.challengeTitle || 'Repte de PiuApunts'}
-                              </span>
-                            </div>
+                        {isMe && (
+                          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
                             <button
                               type="button"
-                              onClick={() => {
-                                if (onOpenChallengeUrl) {
-                                  onOpenChallengeUrl(msg.challengeUrl!);
-                                } else {
-                                  window.location.href = msg.challengeUrl!;
-                                }
-                              }}
-                              className="rounded-lg bg-[#F5C84C] text-[#1E2B3B] font-bold px-2.5 py-1 text-[11px] cursor-pointer whitespace-nowrap shrink-0"
+                              onClick={() => setReactionTargetId(showReactBar ? null : msg.id)}
+                              aria-label="Reacciona amb emoji"
+                              className="p-1 rounded-lg bg-[var(--piu-surface)]/90 text-[var(--piu-text-muted)] hover:text-[var(--piu-navy)] cursor-pointer"
                             >
-                              Juga
+                              <Smile className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setReplyingTo(msg)}
+                              aria-label="Respon a aquest missatge"
+                              className="p-1 rounded-lg bg-[var(--piu-surface)]/90 text-[var(--piu-text-muted)] hover:text-[var(--piu-navy)] cursor-pointer"
+                            >
+                              <Reply className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         )}
 
-                        {msg.attachment && (
-                          <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-mono rounded-lg px-2 py-1 bg-black/5 dark:bg-white/10">
-                            <Paperclip className="w-3 h-3" />
-                            {msg.attachment.name} · {msg.attachment.sizeLabel}
+                        <div
+                          className={`max-w-[82%] sm:max-w-[70%] rounded-2xl px-3.5 py-2.5 text-sm shadow-2xs relative ${
+                            isMe
+                              ? 'bg-[#D9FDD3] dark:bg-[#005C4B] text-[#111B21] dark:text-[#E9EDEF] rounded-tr-xs'
+                              : 'bg-white dark:bg-[#202C33] text-[#111B21] dark:text-[#E9EDEF] rounded-tl-xs'
+                          }`}
+                        >
+                          {showReactBar && (
+                            <div
+                              className={`absolute -top-10 z-20 flex items-center gap-0.5 rounded-full border border-[var(--piu-border)] bg-[var(--piu-surface)] px-1.5 py-1 shadow-lg ${
+                                isMe ? 'end-0' : 'start-0'
+                              }`}
+                            >
+                              {REACTION_EMOJIS.map((em) => (
+                                <button
+                                  key={em}
+                                  type="button"
+                                  onClick={() => {
+                                    onToggleReaction?.(activeThread.id, msg.id, em);
+                                    setReactionTargetId(null);
+                                    playUiSound('click');
+                                  }}
+                                  className="text-base px-1 py-0.5 rounded-full hover:bg-[var(--piu-surface-muted)] cursor-pointer"
+                                >
+                                  {em}
+                                </button>
+                              ))}
+                            </div>
+                          )}
+
+                          {msg.replyToText && (
+                            <div className="mb-1.5 rounded-lg border-s-2 border-[#00A884] bg-black/5 dark:bg-white/10 px-2.5 py-1 text-[11px]">
+                              <p className="font-bold text-[#0F766E] dark:text-[#6EE7B7]">
+                                {msg.replyToSender || 'Missatge'}
+                              </p>
+                              <p className="truncate opacity-80">{msg.replyToText}</p>
+                            </div>
+                          )}
+
+                          {isMe ? (
+                            <p className="whitespace-pre-wrap break-words">{msg.text}</p>
+                          ) : (
+                            <RichText content={msg.text} />
+                          )}
+
+                          {msg.challengeUrl && (
+                            <div className="mt-2 rounded-xl border border-[#F5C84C] bg-[#FFFDF5] dark:bg-[#1A2634] p-2.5 flex items-center justify-between gap-2 text-xs">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <Swords className="w-4 h-4 text-[#D97706] shrink-0" />
+                                <span className="font-bold text-[var(--piu-navy)] truncate">
+                                  {msg.challengeTitle || 'Repte de PiuApunts'}
+                                </span>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (onOpenChallengeUrl) {
+                                    onOpenChallengeUrl(msg.challengeUrl!);
+                                  } else {
+                                    window.location.href = msg.challengeUrl!;
+                                  }
+                                }}
+                                className="rounded-lg bg-[#F5C84C] text-[#1E2B3B] font-bold px-2.5 py-1 text-[11px] cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                Juga
+                              </button>
+                            </div>
+                          )}
+
+                          {msg.attachment && (
+                            <div className="mt-1.5 inline-flex items-center gap-1.5 text-[11px] font-mono rounded-lg px-2 py-1 bg-black/5 dark:bg-white/10">
+                              <Paperclip className="w-3 h-3" />
+                              {msg.attachment.name} · {msg.attachment.sizeLabel}
+                            </div>
+                          )}
+
+                          <div className="flex items-center justify-end gap-1 mt-1 text-[10px] opacity-75 tabular-nums">
+                            <span>{msg.timestamp}</span>
+                            {isMe && (
+                              msg.status === 'sent' ? (
+                                <Check className="w-3.5 h-3.5 opacity-75" />
+                              ) : (
+                                <CheckCheck
+                                  className={`w-3.5 h-3.5 ${
+                                    msg.status === 'read' ? 'text-[#53BDEB]' : 'opacity-75'
+                                  }`}
+                                />
+                              )
+                            )}
+                          </div>
+                        </div>
+
+                        {!isMe && (
+                          <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                            <button
+                              type="button"
+                              onClick={() => setReactionTargetId(showReactBar ? null : msg.id)}
+                              aria-label="Reacciona amb emoji"
+                              className="p-1 rounded-lg bg-[var(--piu-surface)]/90 text-[var(--piu-text-muted)] hover:text-[var(--piu-navy)] cursor-pointer"
+                            >
+                              <Smile className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setReplyingTo(msg)}
+                              aria-label="Respon a aquest missatge"
+                              className="p-1 rounded-lg bg-[var(--piu-surface)]/90 text-[var(--piu-text-muted)] hover:text-[var(--piu-navy)] cursor-pointer"
+                            >
+                              <Reply className="w-3.5 h-3.5" />
+                            </button>
                           </div>
                         )}
-
-                        <div className="flex items-center justify-end gap-1 mt-1 text-[10px] opacity-65 tabular-nums">
-                          <span>{msg.timestamp}</span>
-                          {isMe && (
-                            <CheckCheck
-                              className={`w-3.5 h-3.5 ${
-                                msg.status === 'read' ? 'text-[#53BDEB]' : ''
-                              }`}
-                            />
-                          )}
-                        </div>
                       </div>
-                      {!isMe && (
-                        <button
-                          type="button"
-                          onClick={() => setReplyingTo(msg)}
-                          aria-label="Respon a aquest missatge"
-                          className="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded-lg bg-[var(--piu-surface)]/90 text-[var(--piu-text-muted)] hover:text-[var(--piu-navy)] cursor-pointer transition-opacity"
-                        >
-                          <Reply className="w-3.5 h-3.5" />
-                        </button>
+
+                      {reactionEntries.length > 0 && (
+                        <div className={`flex flex-wrap gap-1 mt-1 ${isMe ? 'pe-1' : 'ps-1'}`}>
+                          {reactionEntries.map(([emoji, users]) => {
+                            const iReacted = users.includes(normalizedMe);
+                            return (
+                              <button
+                                key={emoji}
+                                type="button"
+                                onClick={() => {
+                                  onToggleReaction?.(activeThread.id, msg.id, emoji);
+                                  playUiSound('click');
+                                }}
+                                className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-bold cursor-pointer transition-colors ${
+                                  iReacted
+                                    ? 'border-[#00A884] bg-[#00A884]/15 text-[var(--piu-navy)]'
+                                    : 'border-[var(--piu-border)] bg-[var(--piu-surface)] text-[var(--piu-text-muted)]'
+                                }`}
+                              >
+                                <span>{emoji}</span>
+                                <span className="tabular-nums text-[10px]">{users.length}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
                       )}
                     </div>
                   );
                 })}
 
-                {/* WhatsApp-style typing dots animation (no AI mascot) */}
+                {/* WhatsApp-style typing dots animation (only when teacher is actually online & replying) */}
                 {isActiveTeacherTyping && (
                   <div className="flex justify-start piu-enter">
                     <div className="rounded-2xl rounded-tl-xs bg-white dark:bg-[#202C33] px-4 py-3 shadow-2xs flex items-center gap-1.5">
@@ -658,8 +972,8 @@ export function CommunicationView({
                 onSubmit={handleSubmit}
                 className="px-3 py-2.5 border-t border-[var(--piu-border)] bg-[var(--piu-surface)] space-y-2 relative"
               >
-                {showEmoji && activeThread.kind !== 'professor' && (
-                  <div className="flex flex-wrap gap-1.5 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-2">
+                {showEmoji && (
+                  <div className="flex flex-wrap gap-1 rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-2">
                     {QUICK_EMOJIS.map((em) => (
                       <button
                         key={em}
@@ -722,16 +1036,14 @@ export function CommunicationView({
                 )}
 
                 <div className="flex items-center gap-2">
-                  {activeThread.kind !== 'professor' && (
-                    <button
-                      type="button"
-                      onClick={() => setShowEmoji((v) => !v)}
-                      aria-label="Afegeix emoji"
-                      className="p-2 rounded-xl hover:bg-[var(--piu-surface-muted)] cursor-pointer shrink-0"
-                    >
-                      <Smile className="w-5 h-5 text-[var(--piu-text-muted)]" />
-                    </button>
-                  )}
+                  <button
+                    type="button"
+                    onClick={() => setShowEmoji((v) => !v)}
+                    aria-label="Afegeix emoji"
+                    className="p-2 rounded-xl hover:bg-[var(--piu-surface-muted)] cursor-pointer shrink-0"
+                  >
+                    <Smile className="w-5 h-5 text-[var(--piu-text-muted)]" />
+                  </button>
                   <input ref={fileRef} type="file" className="hidden" onChange={handleFilePick} />
                   <button
                     type="button"
@@ -748,8 +1060,8 @@ export function CommunicationView({
                     placeholder={
                       activeThread.kind === 'professor'
                         ? activeTeacherAvailable
-                          ? `Pregunta un dubte concret (${activeTeacherHours?.label})...`
-                          : `Fora d'horari (${activeTeacherHours?.label}) — pots deixar el missatge...`
+                          ? `Pregunta un dubte concret...`
+                          : `Fora d'horari (${activeTeacherHours?.label}) — no respondrà fins a tornar`
                         : `Missatge per a ${activeThread.name}...`
                     }
                     className="flex-1 rounded-full border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-4 py-2 text-sm outline-none"
@@ -785,6 +1097,251 @@ export function CommunicationView({
           )}
         </section>
       </div>
+
+      {/* Publish Study Status Modal (STRICTLY Apunts, Mascota, or Ratxa) */}
+      {statusModalOpen && (
+        <div className="fixed inset-0 z-50 bg-black/55 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-2xl border border-[var(--piu-border)] bg-[var(--piu-surface)] p-5 space-y-4 shadow-2xl piu-enter">
+            <div className="flex items-center justify-between">
+              <h2 className="text-base font-extrabold text-[var(--piu-navy)]">Publica un estat (24h)</h2>
+              <button
+                type="button"
+                onClick={() => setStatusModalOpen(false)}
+                className="p-1 rounded-lg hover:bg-[var(--piu-surface-muted)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[var(--piu-text-muted)]">
+              Als estats de PiuApunts només pots compartir apunts, una mascota aconseguida o la teva ratxa completada.
+            </p>
+
+            <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-[var(--piu-surface-muted)] p-1">
+              {(
+                [
+                  { id: 'apunts', label: 'Apunts', icon: BookOpen },
+                  { id: 'mascota', label: 'Mascota', icon: Sparkles },
+                  { id: 'ratxa', label: 'Ratxa', icon: Flame },
+                ] as const
+              ).map((item) => {
+                const Icon = item.icon;
+                const active = statusKind === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => {
+                      setStatusKind(item.id);
+                      setStatusFeedback('');
+                    }}
+                    className={`inline-flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-bold cursor-pointer ${
+                      active
+                        ? 'bg-[var(--piu-surface)] text-[var(--piu-navy)] shadow-xs'
+                        : 'text-[var(--piu-text-muted)]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" />
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
+
+            {statusKind === 'apunts' && (
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-[var(--piu-navy)] block">
+                  Tria uns apunts teus per compartir:
+                </label>
+                {notes.length === 0 ? (
+                  <p className="text-xs text-[var(--piu-text-muted)] rounded-xl border border-[var(--piu-border)] p-3">
+                    No tens cap apunt guardat encara.
+                  </p>
+                ) : (
+                  <select
+                    value={selectedStatusNoteId}
+                    onChange={(e) => setSelectedStatusNoteId(e.target.value)}
+                    className="w-full rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] px-3 py-2 text-xs font-semibold"
+                  >
+                    {notes.map((n) => (
+                      <option key={n.id} value={n.id}>
+                        {n.title} ({n.topic || 'General'})
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
+
+            {statusKind === 'mascota' && (
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-[var(--piu-navy)] block">
+                  Tria una mascota aconseguida:
+                </label>
+                {unlockedMascots.length === 0 ? (
+                  <p className="text-xs text-[var(--piu-text-muted)] rounded-xl border border-[var(--piu-border)] p-3">
+                    Encara no has comprat cap mascota. Ves a la Botiga per desbloquejar-ne una!
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2">
+                    {unlockedMascots.map((mid) => {
+                      const def = getMascotDef(mid);
+                      const active = selectedStatusMascotId === mid;
+                      return (
+                        <button
+                          key={mid}
+                          type="button"
+                          onClick={() => setSelectedStatusMascotId(mid)}
+                          className={`rounded-xl border p-2.5 flex flex-col items-center gap-1 cursor-pointer ${
+                            active
+                              ? 'border-[#F5C84C] bg-[var(--piu-yellow-soft)]'
+                              : 'border-[var(--piu-border)]'
+                          }`}
+                        >
+                          <MascotAvatar
+                            mascotId={mid}
+                            blendColor={profile?.mascotBlendColor}
+                            size={44}
+                            roundedClassName="rounded-xl"
+                          />
+                          <span className="text-[11px] font-bold text-[var(--piu-navy)] truncate max-w-full">
+                            {def?.name || mid}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {statusKind === 'ratxa' && (
+              <div className="rounded-2xl border border-[#EA580C]/40 bg-orange-50 dark:bg-orange-950/30 p-4 flex items-center gap-3">
+                <Flame className="w-8 h-8 text-[#EA580C] shrink-0" />
+                <div>
+                  <p className="text-sm font-extrabold text-[var(--piu-navy)]">
+                    Ratxa de {profile?.streak || 0} {(profile?.streak || 0) === 1 ? 'dia' : 'dies'}
+                  </p>
+                  <p className="text-xs text-[var(--piu-text-muted)]">
+                    Comparteix la teva constància diària amb la classe.
+                  </p>
+                </div>
+              </div>
+            )}
+
+            {statusFeedback && (
+              <p className="text-xs font-semibold text-red-600 dark:text-red-400">{statusFeedback}</p>
+            )}
+
+            <div className="flex justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setStatusModalOpen(false)}
+                className="rounded-xl border border-[var(--piu-border)] text-xs font-semibold px-4 py-2 cursor-pointer"
+              >
+                Cancel·la
+              </button>
+              <button
+                type="button"
+                onClick={handlePublishSelectedStatus}
+                className="rounded-xl bg-[#00A884] text-white font-bold text-xs px-4 py-2 cursor-pointer"
+              >
+                Publica estat
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Status Viewer Modal */}
+      {viewingStatus && (
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-3xl border border-[var(--piu-border)] bg-[var(--piu-surface)] overflow-hidden shadow-2xl piu-enter">
+            <div className="h-1 bg-[var(--piu-border)]">
+              <div className="h-full bg-[#00A884] w-full" />
+            </div>
+            <div className="p-4 flex items-center justify-between border-b border-[var(--piu-border)]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <MascotAvatar
+                  mascotId={viewingStatus.authorMascotId}
+                  blendColor={viewingStatus.authorBlendColor}
+                  size={34}
+                  roundedClassName="rounded-full"
+                />
+                <div className="min-w-0">
+                  <p className="text-xs font-extrabold text-[var(--piu-navy)] truncate">
+                    {viewingStatus.authorName}
+                  </p>
+                  <p className="text-[10px] text-[var(--piu-text-muted)] uppercase font-semibold">
+                    {viewingStatus.kind === 'apunts'
+                      ? 'Apunts compartits'
+                      : viewingStatus.kind === 'mascota'
+                        ? 'Mascota aconseguida'
+                        : 'Ratxa completada'}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
+                {viewingStatus.authorEmail === normalizedMe && onDeleteStatus && (
+                  <button
+                    type="button"
+                    aria-label="Elimina estat"
+                    onClick={() => {
+                      onDeleteStatus(viewingStatus.id);
+                      setViewingStatus(null);
+                    }}
+                    className="p-1.5 rounded-lg text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setViewingStatus(null)}
+                  className="p-1.5 rounded-lg hover:bg-[var(--piu-surface-muted)] cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="p-6 text-center space-y-4">
+              {viewingStatus.kind === 'mascota' && viewingStatus.mascotId && (
+                <div className="flex justify-center">
+                  <MascotAvatar
+                    mascotId={viewingStatus.mascotId}
+                    variant="celebrating"
+                    blendColor={viewingStatus.authorBlendColor}
+                    size={128}
+                    floating
+                    interactiveSound
+                  />
+                </div>
+              )}
+              {viewingStatus.kind === 'ratxa' && (
+                <div className="w-20 h-20 rounded-full bg-orange-100 dark:bg-orange-950/50 mx-auto flex items-center justify-center">
+                  <Flame className="w-10 h-10 text-[#EA580C]" />
+                </div>
+              )}
+              {viewingStatus.kind === 'apunts' && (
+                <div className="w-16 h-16 rounded-2xl bg-[var(--piu-teal-soft)] mx-auto flex items-center justify-center">
+                  <BookOpen className="w-8 h-8 text-[#55B8A7]" />
+                </div>
+              )}
+
+              <div>
+                <h3 className="text-lg font-extrabold text-[var(--piu-navy)]">{viewingStatus.title}</h3>
+                <p className="text-xs font-semibold text-[#55B8A7] mt-1">{viewingStatus.subtitle}</p>
+              </div>
+
+              {viewingStatus.kind === 'apunts' && viewingStatus.noteContent && (
+                <div className="rounded-xl border border-[var(--piu-border)] bg-[var(--piu-canvas)] p-3.5 text-start text-xs text-[var(--piu-text)] max-h-48 overflow-y-auto whitespace-pre-wrap">
+                  {viewingStatus.noteContent}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* New Chat by Email Modal */}
       {newChatOpen && (
@@ -862,4 +1419,3 @@ export function CommunicationView({
     </div>
   );
 }
-

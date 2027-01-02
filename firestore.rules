@@ -286,6 +286,12 @@ service cloud.firestore {
       }
     }
 
+    // Student study statuses (strictly notes, mascots, or streaks)
+    match /statuses/{statusId} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isSignedIn();
+    }
+
     // Public APK download configuration — writable ONLY by verified admin account
     match /appConfig/{docId} {
       allow get: if docId == 'android';

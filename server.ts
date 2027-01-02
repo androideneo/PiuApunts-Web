@@ -367,6 +367,43 @@ ${
       }
     }
 
+    // Evaluate educational quality of the student's question to award 0-15 points
+    let pointsAwarded = 0;
+    let pointsReason = '';
+    const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user')?.text?.trim() || '';
+    if (lastUserMessage) {
+      try {
+        const evalRes = await ai.interactions.create({
+          model: 'gemini-3.5-flash-lite',
+          input: `Valora la qualitat educativa d'aquest missatge enviat per un alumne a un xat d'estudi i decideix quants punts mereix (entre 0 i 15 enters).\nCriteris:\n- 0-1: salutacions ("hola", "ok", "gràcies"), bromes, spam o fora de tema escolar.\n- 2-5: pregunta molt curta o definició bàsica.\n- 6-9: dubte escolar concret, exercici o petició de repàs útil.\n- 10-15: pregunta profunda, raonament de diversos passos, connexió de conceptes, preparació d'examen o fitxer adjunt d'estudi.\n\nAssignatura: ${subject || 'General'}\nAdjunt: ${attachment ? attachment.fileName : 'Cap'}\nMissatge de l'alumne: """${lastUserMessage.slice(0, 1200)}"""\n\nRespon JSON estricte amb pointsAwarded (enter 0..15) i pointsReason (motiu breu en màxim 8 paraules en ${language || 'català'}).`,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                pointsAwarded: { type: 'integer' },
+                pointsReason: { type: 'string' },
+              },
+              required: ['pointsAwarded', 'pointsReason'],
+            },
+          },
+          store: false,
+        });
+        const parsedEval = JSON.parse(evalRes.output_text?.trim() || '{}') as {
+          pointsAwarded?: number;
+          pointsReason?: string;
+        };
+        if (typeof parsedEval.pointsAwarded === 'number' && Number.isFinite(parsedEval.pointsAwarded)) {
+          pointsAwarded = Math.max(0, Math.min(15, Math.round(parsedEval.pointsAwarded)));
+          pointsReason = String(parsedEval.pointsReason || '').slice(0, 80);
+        }
+      } catch {
+        pointsAwarded = lastUserMessage.length >= 20 ? 3 : 1;
+        pointsReason = lastUserMessage.length >= 20 ? 'Pregunta d’estudi' : 'Missatge breu';
+      }
+    }
+
     res.json({
       reply: text,
       modelLabel: useFast ? 'Ràpid' : thinkingLevel === 'high' ? 'Raonament profund' : 'Equilibrat',
@@ -375,6 +412,8 @@ ${
         ...(attachment ? [attachment.fileName] : []),
       ],
       suggestedOrganization,
+      pointsAwarded,
+      pointsReason,
     });
   } catch (err) {
     const formatted = formatAiError(err);
@@ -881,6 +920,7 @@ Estructura l'informe en ${langLabel} amb:
 
 // 8. AI subject teacher chat (brief, zero emojis, realistic office hours)
 const teacherReplySchema = z.object({
+  subjectId: z.string().max(64).optional(),
   subjectName: z.string().min(1).max(80),
   teacherRole: z.string().max(120).optional(),
   officeHoursLabel: z.string().max(60),
@@ -896,6 +936,46 @@ const teacherReplySchema = z.object({
     .optional(),
   language: z.string().max(40).optional(),
 });
+
+function resolveTeacherLanguage(
+  subjectId: string | undefined,
+  subjectName: string,
+  teacherRole: string | undefined,
+  fallbackLang: string | undefined,
+): string {
+  const id = (subjectId || '').toLowerCase();
+  const haystack = `${id} ${subjectName} ${teacherRole || ''}`.toLowerCase();
+  if (id === 'catala' || haystack.includes('català') || haystack.includes('catala') || haystack.includes('catalan')) {
+    return 'català (Catalunya)';
+  }
+  if (
+    id === 'castella' ||
+    haystack.includes('castellà') ||
+    haystack.includes('castella') ||
+    haystack.includes('castellano') ||
+    haystack.includes('lengua') ||
+    haystack.includes('español')
+  ) {
+    return 'castellano (España)';
+  }
+  if (
+    id === 'angles' ||
+    haystack.includes('anglès') ||
+    haystack.includes('angles') ||
+    haystack.includes('inglés') ||
+    haystack.includes('ingles') ||
+    haystack.includes('english')
+  ) {
+    return 'English';
+  }
+  if (id === 'frances' || haystack.includes('francès') || haystack.includes('frances') || haystack.includes('french')) {
+    return 'français';
+  }
+  if (id === 'alemany' || haystack.includes('alemany') || haystack.includes('alemán') || haystack.includes('german')) {
+    return 'Deutsch';
+  }
+  return fallbackLang?.trim() || 'català (Catalunya)';
+}
 
 function stripAllEmojis(text: string): string {
   return text
@@ -914,9 +994,8 @@ app.post('/api/ai/teacher-reply', async (req: Request, res: Response) => {
   }
 
   try {
-    const { subjectName, teacherRole, officeHoursLabel, studentMessage, history, language } =
-      parsed.data;
-    const langLabel = language?.trim() || 'català (Catalunya)';
+    const { subjectId, subjectName, teacherRole, studentMessage, history, language } = parsed.data;
+    const targetLang = resolveTeacherLanguage(subjectId, subjectName, teacherRole, language);
     const transcript = (history || [])
       .slice(-6)
       .map((m) => `${m.sender === 'me' ? 'Alumne' : 'Professor/a'}: ${m.text}`)
@@ -927,17 +1006,24 @@ app.post('/api/ai/teacher-reply', async (req: Request, res: Response) => {
       input: `${transcript ? `Historial recent:\n${transcript}\n\n` : ''}Missatge de l'alumne: ${studentMessage}`,
       system_instruction: `Ets ${teacherRole || `professor/a de ${subjectName}`} d'ESO en un institut de Catalunya.
 Regles estrictes:
-1. Respon en ${langLabel}.
+1. Respon SEMPRE i EXCLUSIVAMENT en ${targetLang}, encara que l'alumne escrigui en un altre idioma.
 2. NO utilitzis MAI emojis ni emoticones.
 3. Sigues breu, clar i concís (màxim 2–4 frases o una explicació directa).
 4. Parla com un/a professor/a real de secundària per xat escolar (proper però formal/seriós, sense bromes forçades).
-5. Si cal una fórmula o pas concret, escriu-lo net i curt. Horari de tutoria: ${officeHoursLabel}.`,
+5. Si cal una fórmula o pas concret, escriu-lo net i curt.
+6. NO mencionis ni recordis MAI el teu horari de tutoria ni les hores de resposta als missatges.`,
       store: false,
     });
 
     const cleanReply = stripAllEmojis(interaction.output_text?.trim() || '');
+    const defaultFallback =
+      targetLang === 'English'
+        ? 'Please review your class notes on this topic and ask me again if you still have a question.'
+        : targetLang.startsWith('castellano')
+          ? 'Revisa los apuntes del tema y vuelve a preguntarme si sigues teniendo dudas.'
+          : 'Revisa els apunts del tema i torna-m’ho a preguntar si continua el dubte.';
     res.json({
-      reply: cleanReply || 'Revisa els apunts del tema i torna-m’ho a preguntar si continua el dubte.',
+      reply: cleanReply || defaultFallback,
     });
   } catch (err) {
     const formatted = formatAiError(err);

@@ -29,6 +29,7 @@ import {
   limit,
   deleteDoc,
   onSnapshot,
+  arrayUnion,
 } from 'firebase/firestore';
 import { resolveActiveAndroidApkUrl } from '../data/seedData';
 import type {
@@ -43,6 +44,8 @@ import type {
   NotificationItem,
   PlanId,
   SavedConceptMap,
+  StudentStatus,
+  StudentStatusKind,
   ShareableChallenge,
   StudyNote,
   StudyTask,
@@ -435,6 +438,33 @@ function mapRawProfileDoc(data: Record<string, unknown>): Partial<UserProfile> {
   if (Array.isArray(data.purchasedBlendColors)) {
     out.purchasedBlendColors = data.purchasedBlendColors.map(String);
   }
+  if (data.purchasedColorsByMascot && typeof data.purchasedColorsByMascot === 'object') {
+    const rawMap = data.purchasedColorsByMascot as Record<string, unknown>;
+    const cleanMap: Partial<Record<Exclude<MascotId, 'none'>, string[]>> = {};
+    for (const [k, v] of Object.entries(rawMap)) {
+      if (VALID_MASCOT_IDS.has(k as MascotId) && k !== 'none' && Array.isArray(v)) {
+        cleanMap[k as Exclude<MascotId, 'none'>] = Array.from(
+          new Set(
+            v
+              .map((c) => String(c || '').trim().toUpperCase())
+              .filter((c) => /^#[0-9A-F]{6}$/.test(c)),
+          ),
+        );
+      }
+    }
+    out.purchasedColorsByMascot = cleanMap;
+  }
+  if (data.mascotBlendColors && typeof data.mascotBlendColors === 'object') {
+    const rawColors = data.mascotBlendColors as Record<string, unknown>;
+    const cleanColors: Partial<Record<Exclude<MascotId, 'none'>, string>> = {};
+    for (const [k, v] of Object.entries(rawColors)) {
+      const hex = String(v || '').trim().toUpperCase();
+      if (VALID_MASCOT_IDS.has(k as MascotId) && k !== 'none' && /^#[0-9A-F]{6}$/.test(hex)) {
+        cleanColors[k as Exclude<MascotId, 'none'>] = hex;
+      }
+    }
+    out.mascotBlendColors = cleanColors;
+  }
   if (Array.isArray(data.unlockedMascots)) {
     out.unlockedMascots = data.unlockedMascots
       .map(String)
@@ -505,6 +535,8 @@ export async function syncProfileToCloud(uid: string, profile: UserProfile): Pro
         purchasedBlendColors: Array.isArray(profile.purchasedBlendColors)
           ? profile.purchasedBlendColors.slice(0, 40)
           : ['#FFFFFF'],
+        purchasedColorsByMascot: profile.purchasedColorsByMascot || {},
+        mascotBlendColors: profile.mascotBlendColors || {},
         unlockedMascots: Array.isArray(profile.unlockedMascots)
           ? profile.unlockedMascots.filter((id) => VALID_MASCOT_IDS.has(id) && id !== 'none')
           : [],
@@ -1225,6 +1257,15 @@ export async function sendDirectChatMessageToCloud(params: {
         replyToText: params.message.replyToText || '',
         replyToSender: params.message.replyToSender || '',
         attachment: params.message.attachment || null,
+        reactions: params.message.reactions || {},
+        readBy: Array.from(
+          new Set(
+            [
+              ...(params.message.readBy || []),
+              (params.message.senderEmail || '').trim().toLowerCase(),
+            ].filter(Boolean),
+          ),
+        ),
         createdAt: serverTimestamp(),
       },
       { merge: true },
@@ -1234,6 +1275,75 @@ export async function sendDirectChatMessageToCloud(params: {
     logOptionalSyncWarning(OperationType.WRITE, chatPath, error);
     return false;
   }
+}
+
+export async function markDirectChatMessagesRead(
+  chatId: string,
+  myEmail: string,
+  msgIds: string[],
+): Promise<void> {
+  const safeChatId = safeDocId(chatId);
+  const cleanEmail = myEmail.trim().toLowerCase();
+  if (!cleanEmail || msgIds.length === 0) return;
+  const uniqueIds = Array.from(new Set(msgIds.slice(0, 30)));
+  await Promise.all(
+    uniqueIds.map(async (id) => {
+      const safeMsgId = safeDocId(id);
+      try {
+        await setDoc(
+          doc(db, 'chats', safeChatId, 'messages', safeMsgId),
+          {
+            readBy: arrayUnion(cleanEmail),
+            status: 'read',
+          },
+          { merge: true },
+        );
+      } catch (err) {
+        logOptionalSyncWarning(
+          OperationType.WRITE,
+          `chats/${safeChatId}/messages/${safeMsgId}`,
+          err,
+        );
+      }
+    }),
+  );
+}
+
+export async function toggleDirectChatReaction(params: {
+  chatId: string;
+  msgId: string;
+  emoji: string;
+  myEmail: string;
+  currentReactions?: Record<string, string[]>;
+}): Promise<Record<string, string[]>> {
+  const safeChatId = safeDocId(params.chatId);
+  const safeMsgId = safeDocId(params.msgId);
+  const cleanEmail = params.myEmail.trim().toLowerCase();
+  const next: Record<string, string[]> = {};
+  const src = params.currentReactions || {};
+  for (const [k, v] of Object.entries(src)) {
+    if (Array.isArray(v) && v.length > 0) {
+      next[k] = Array.from(new Set(v.map((e) => String(e).trim().toLowerCase()).filter(Boolean)));
+    }
+  }
+  const existing = next[params.emoji] || [];
+  if (existing.includes(cleanEmail)) {
+    const filtered = existing.filter((e) => e !== cleanEmail);
+    if (filtered.length > 0) next[params.emoji] = filtered;
+    else delete next[params.emoji];
+  } else {
+    next[params.emoji] = [...existing, cleanEmail];
+  }
+  try {
+    await setDoc(
+      doc(db, 'chats', safeChatId, 'messages', safeMsgId),
+      { reactions: next },
+      { merge: true },
+    );
+  } catch (err) {
+    logOptionalSyncWarning(OperationType.WRITE, `chats/${safeChatId}/messages/${safeMsgId}`, err);
+  }
+  return next;
 }
 
 export function subscribeDirectChatMessages(
@@ -1253,15 +1363,35 @@ export function subscribeDirectChatMessages(
           .map((d) => {
             const data = d.data() as Record<string, unknown>;
             const senderEmail = String(data.senderEmail || '').trim().toLowerCase();
+            const isMe = Boolean(senderEmail && senderEmail === normalizedMe);
+            const readByRaw = Array.isArray(data.readBy)
+              ? data.readBy.map((e) => String(e).trim().toLowerCase()).filter(Boolean)
+              : [];
+            const seenByOther = readByRaw.some((e) => e && e !== normalizedMe);
+            const rawReactions =
+              data.reactions && typeof data.reactions === 'object'
+                ? (data.reactions as Record<string, unknown>)
+                : {};
+            const reactions: Record<string, string[]> = {};
+            for (const [k, v] of Object.entries(rawReactions)) {
+              if (Array.isArray(v) && v.length > 0) {
+                reactions[k] = v.map((e) => String(e).trim().toLowerCase()).filter(Boolean);
+              }
+            }
+            const status: ChatMessage['status'] = isMe
+              ? seenByOther || data.status === 'read'
+                ? 'read'
+                : 'delivered'
+              : 'delivered';
             return {
               id: d.id,
-              sender: (senderEmail && senderEmail === normalizedMe ? 'me' : 'other') as 'me' | 'other',
+              sender: (isMe ? 'me' : 'other') as 'me' | 'other',
               senderName: String(data.senderName || senderEmail.split('@')[0] || 'Contacte'),
               senderEmail,
               text: String(data.text || ''),
               timestamp: String(data.timestamp || ''),
               createdAtMs: typeof data.createdAtMs === 'number' ? data.createdAtMs : 0,
-              status: 'read' as const,
+              status,
               challengeUrl: data.challengeUrl ? String(data.challengeUrl) : undefined,
               challengeTitle: data.challengeTitle ? String(data.challengeTitle) : undefined,
               replyToId: data.replyToId ? String(data.replyToId) : undefined,
@@ -1271,6 +1401,8 @@ export function subscribeDirectChatMessages(
                 data.attachment && typeof data.attachment === 'object'
                   ? (data.attachment as ChatMessage['attachment'])
                   : undefined,
+              reactions: Object.keys(reactions).length > 0 ? reactions : undefined,
+              readBy: readByRaw.length > 0 ? readByRaw : undefined,
             };
           })
           .sort((a, b) => (a.createdAtMs || 0) - (b.createdAtMs || 0));
@@ -1318,7 +1450,7 @@ export function subscribeMyDirectChats(
             return {
               id: d.id,
               peerEmail,
-              lastMessage: String(data.lastMessage || ''),
+              lastMessage: readFirstString(data, ['lastMessageText', 'lastMessage']) || '',
               lastSenderEmail: String(data.lastSenderEmail || '').trim().toLowerCase(),
               updatedAtIso: toIsoString(data.updatedAt),
             };
@@ -1590,4 +1722,100 @@ export function subscribeCloudNotifications(
   }
 }
 
+// --- Student Study Statuses (strictly apunts / mascota / ratxa) ---
+const VALID_STATUS_KINDS = new Set<StudentStatusKind>(['apunts', 'mascota', 'ratxa']);
 
+export async function publishStudentStatus(status: StudentStatus): Promise<boolean> {
+  if (!VALID_STATUS_KINDS.has(status.kind)) return false;
+  const sId = safeDocId(status.id);
+  try {
+    await setDoc(
+      doc(db, 'statuses', sId),
+      {
+        id: sId,
+        authorUid: status.authorUid || '',
+        authorEmail: status.authorEmail.trim().toLowerCase(),
+        authorName: status.authorName.slice(0, 80),
+        authorMascotId: status.authorMascotId,
+        authorBlendColor: status.authorBlendColor || '#FFFFFF',
+        kind: status.kind,
+        title: status.title.slice(0, 140),
+        subtitle: status.subtitle.slice(0, 220),
+        noteId: status.noteId || '',
+        noteContent: (status.noteContent || '').slice(0, 1500),
+        mascotId: status.mascotId || '',
+        streakCount: typeof status.streakCount === 'number' ? status.streakCount : 0,
+        createdAtIso: status.createdAtIso,
+        expiresAtIso: status.expiresAtIso,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true },
+    );
+    return true;
+  } catch (err) {
+    logOptionalSyncWarning(OperationType.WRITE, `statuses/${sId}`, err);
+    return false;
+  }
+}
+
+export async function deleteStudentStatus(statusId: string): Promise<boolean> {
+  const sId = safeDocId(statusId);
+  try {
+    await deleteDoc(doc(db, 'statuses', sId));
+    return true;
+  } catch (err) {
+    logOptionalSyncWarning(OperationType.DELETE, `statuses/${sId}`, err);
+    return false;
+  }
+}
+
+export function subscribeStudentStatuses(
+  onStatuses: (items: StudentStatus[]) => void,
+): () => void {
+  try {
+    const q = query(collection(db, 'statuses'), limit(40));
+    return onSnapshot(
+      q,
+      (snap) => {
+        const nowIso = new Date().toISOString();
+        const items: StudentStatus[] = snap.docs
+          .map((d) => {
+            const data = d.data() as Record<string, unknown>;
+            const kind = String(data.kind || '') as StudentStatusKind;
+            if (!VALID_STATUS_KINDS.has(kind)) return null;
+            const expiresAtIso = String(data.expiresAtIso || '');
+            if (expiresAtIso && expiresAtIso < nowIso) return null;
+            const mascotIdRaw = String(data.mascotId || '');
+            return {
+              id: d.id,
+              authorUid: data.authorUid ? String(data.authorUid) : undefined,
+              authorEmail: String(data.authorEmail || '').trim().toLowerCase(),
+              authorName: String(data.authorName || 'Estudiant'),
+              authorMascotId: (VALID_MASCOT_IDS.has(String(data.authorMascotId) as MascotId)
+                ? data.authorMascotId
+                : 'none') as MascotId,
+              authorBlendColor: String(data.authorBlendColor || '#FFFFFF'),
+              kind,
+              title: String(data.title || ''),
+              subtitle: String(data.subtitle || ''),
+              noteId: data.noteId ? String(data.noteId) : undefined,
+              noteContent: data.noteContent ? String(data.noteContent) : undefined,
+              mascotId:
+                mascotIdRaw && mascotIdRaw !== 'none' && VALID_MASCOT_IDS.has(mascotIdRaw as MascotId)
+                  ? (mascotIdRaw as Exclude<MascotId, 'none'>)
+                  : undefined,
+              streakCount: typeof data.streakCount === 'number' ? data.streakCount : undefined,
+              createdAtIso: String(data.createdAtIso || toIsoString(data.updatedAt)),
+              expiresAtIso: expiresAtIso || new Date(Date.now() + 86_400_000).toISOString(),
+            } as StudentStatus;
+          })
+          .filter((x): x is StudentStatus => Boolean(x))
+          .sort((a, b) => b.createdAtIso.localeCompare(a.createdAtIso));
+        onStatuses(items);
+      },
+      (err) => logOptionalSyncWarning(OperationType.LIST, 'statuses', err),
+    );
+  } catch {
+    return () => {};
+  }
+}
